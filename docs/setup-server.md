@@ -197,7 +197,7 @@ docker run --rm \
 | `PPKT` | (required) | Path of the phenopacket **inside** the container |
 | `OUT` | | Folder for the result **inside** the container |
 | `NDISEASES` | `20` | Number of diseases |
-| `NREPS` | `100` | Number of repetitions |
+| `NREPS` | `80` | Number of repetitions |
 
 The container always writes JSON. The Java memory is set to 16 GB, so your
 Docker installation needs at least this much memory.
