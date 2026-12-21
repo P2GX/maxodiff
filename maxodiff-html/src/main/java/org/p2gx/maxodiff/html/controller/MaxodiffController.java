@@ -72,7 +72,7 @@ public class MaxodiffController {
 
     @RequestMapping("/maxodiff")
     public Object showResults(@RequestParam(value = "nDiseases", defaultValue = "20") Integer nDiseases,
-                              @RequestParam(value = "nRepetitions", defaultValue = "100") Integer nRepetitions,
+                              @RequestParam(value = "nRepetitions", defaultValue = "80") Integer nRepetitions,
                               @RequestParam(value = "outputJson", required = false) boolean outputJson,
                               Model model) throws Exception {
         List<UserFacingProblem> problems = AnalysisLimits.check(nDiseases, nRepetitions);

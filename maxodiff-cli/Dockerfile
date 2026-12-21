@@ -15,7 +15,7 @@ EXPOSE 8080
 
 # Define default environment variables
 ENV NDISEASES 20
-ENV NREPS 100
+ENV NREPS 80
 
 # Command to run the application when the container starts
 CMD ["sh", "-c", "java -Xmx16g -jar maxodiff-cli.jar analyze -p $PPKT -n $NDISEASES -nr $NREPS --outputDirectory $OUT -j"]
