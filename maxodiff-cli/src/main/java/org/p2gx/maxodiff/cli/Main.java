@@ -6,12 +6,13 @@ import org.p2gx.maxodiff.cli.cmd.DDxCommand;
 import org.p2gx.maxodiff.cli.cmd.DownloadCommand;
 import org.p2gx.maxodiff.cli.cmd.ManifestVersionProvider;
 import org.p2gx.maxodiff.cli.cmd.PrecomputeResnikMapCommand;
+import org.p2gx.maxodiff.cli.cmd.CompareScoresCommand;
 import picocli.CommandLine;
 import java.util.concurrent.Callable;
 
 @CommandLine.Command(
-    name = "maxodiff", 
-    mixinStandardHelpOptions = true, 
+    name = "maxodiff",
+    mixinStandardHelpOptions = true,
     versionProvider = ManifestVersionProvider.class,
     description = "maxo terms for differential diagnosis",
     footer = {
@@ -32,6 +33,7 @@ public class Main implements Callable<Integer> {
                 .addSubcommand("modality", new BestDxModalityCommand())
                 .addSubcommand("benchmarking", new BenchmarkingCommand())
                 .addSubcommand("precompute-resnik", new PrecomputeResnikMapCommand())
+                .addSubcommand("compare-scores", new CompareScoresCommand())
                 ;
         cline.setToggleBooleanFlags(false);
         int exitCode = cline.execute(args);
