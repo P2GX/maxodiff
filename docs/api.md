@@ -8,7 +8,7 @@ as JSON. This is the interface that SAMS uses.
 The JSON format is in a pilot stage. We are actively seeking feedback to
 refine the data structure.
 
-Start the [server](server.md) first. The examples assume that it runs on
+Start the [server](setup-server.md) first. The examples assume that it runs on
 `localhost:8080`.
 
 ## Endpoints
@@ -31,7 +31,7 @@ curl -X POST http://localhost:8080/api/analyze \
 ```
 
 The example uses [`example-phenopacket.json`](examples/example-phenopacket.json).
-The analysis takes about 30 seconds. 
+The analysis takes about 30 seconds.
 
 The analysis uses the top **20** diseases and **80** repetitions. These values
 cannot be changed through the API.
@@ -156,5 +156,5 @@ The values in the example are illustrative.
 | `200` | The analysis was done. |
 | `400` | The request has no phenopacket or the phenopacket has no `id`. |
 
-You can also get the JSON through the [web page](server.md#use-the-web-page):
+You can also get the JSON through the [web page](setup-server.md#use-the-web-page):
 choose **JSON** as the output.

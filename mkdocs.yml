@@ -40,6 +40,10 @@ nav:
 - Server setup: 'setup-server.md'
 - Web server: 'api.md'
 - Command line: 'app.md'
+- Internal:
+  - Documentation: 'internal.md'
+  - Benchmarking: 'benchmarking.md'
+
 
 
 extra_css:
