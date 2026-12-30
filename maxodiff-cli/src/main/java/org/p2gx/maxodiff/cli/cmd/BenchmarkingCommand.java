@@ -149,21 +149,15 @@ public class BenchmarkingCommand extends DDxCommand {
                         IntStream.range(0, randomUL).parallel().forEach(i -> {
                             try {
                                 long seed = i * 10L;
-                                List<RankedMaxoResult> randomizedResults = benchmarker.shuffledRandomizer(seed, randomExecutorService);
+                                RankedMaxoResult result = benchmarker
+                                        .shuffledRandomizer(seed, topMaxo, randomExecutorService)
+                                        .getFirst();
 
-                                List<RankedMaxoResult> topResultRandomList = randomizedResults.stream()
-                                        .filter(mr -> mr.maxoTerm().tid().equals(topMaxo))
-                                        .toList();
-
-                                List<CountedHpoTerm> ctHpoTerms = topResultRandomList.isEmpty() ?
-                                        new ArrayList<>() : topResultRandomList.getFirst().hpoTermIds();
-
-                                List<TermId> discHpoIds = ctHpoTerms.stream()
+                                List<TermId> discHpoIds = result.hpoTermIds().stream()
                                         .map(ctTerm -> ctTerm.hpoTerm().tid())
                                         .toList();
 
-                                double maxoScoreTopResultRandom = topResultRandomList.isEmpty() ? -1.0 :
-                                        topResultRandomList.getFirst().maxoScore();
+                                double maxoScoreTopResultRandom = result.maxoScore();
 
                                 double icSumRandom = discHpoIds.stream()
                                         .mapToDouble(id -> termToIcMap.getOrDefault(id, 0.0))
