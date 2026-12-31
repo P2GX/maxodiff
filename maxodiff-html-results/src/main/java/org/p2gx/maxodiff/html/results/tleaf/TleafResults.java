@@ -96,12 +96,19 @@ public class TleafResults {
 
         return templateEngine.process("mdResults", context);
     }
-    /** @return the HTML report on the mean rank change */
+
     public static String writeRankChangeHtml(RankChangeReport report) {
+        return writeRankChangeHtml(report, false);
+    }
+
+    /** @param onServer whether the web server shows the report, which then links to a new analysis */
+    public static String writeRankChangeHtml(RankChangeReport report, boolean onServer) {
         Context context = new Context(Locale.ENGLISH);
         context.setVariable("report", report);
-        return templateEngine().process("rankChange", context);
+        context.setVariable("onServer", onServer);
+         return templateEngine().process("rankChange", context);
     }
+
 
     /**
      * @return Spring thymeleaf template engine

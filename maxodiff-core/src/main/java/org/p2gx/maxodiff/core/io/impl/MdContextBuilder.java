@@ -15,6 +15,7 @@ import org.p2gx.maxodiff.core.analysis.SimpleTerm;
 import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.io.MdParams;
 import org.p2gx.maxodiff.core.io.MdResources;
+import org.p2gx.maxodiff.core.io.DataVersions;
 import org.p2gx.maxodiff.core.io.MaxoDxAnnots;
 import org.p2gx.maxodiff.core.model.GeneralMaxoTerms;
 import org.p2gx.maxodiff.core.service.BiometadataService;
@@ -128,10 +129,24 @@ public class MdContextBuilder {
             hpoFrequencies = HpoFrequencies.compute(hpoDiseases, icData);
         }
 
-        return new MdResources(hpo, hpoDiseases, maxoAnnotsMap, maxoToHpoMap, icData, termToIcMap, hpoFrequencies);
+        return new MdResources(hpo, hpoDiseases, maxoAnnotsMap, maxoToHpoMap, icData, termToIcMap, hpoFrequencies,
+                new DataVersions(hpo.version().orElse("unknown"),
+                        hpoDiseases.version().orElse("unknown"),
+                        annotationsVersion(maxoDataPath.resolve("maxo_diagnostic_annotations.tsv"))));
 
     }
 
+    /** The annotation file states its release in a header line such as {@code #version: 2025-05-31}. */
+    static String annotationsVersion(Path annotations) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(annotations)) {
+            return reader.lines()
+                    .takeWhile(line -> line.startsWith("#"))
+                    .filter(line -> line.startsWith("#version:"))
+                    .map(line -> line.substring("#version:".length()).trim())
+                    .findFirst()
+                    .orElse("unknown");
+        }
+    }
 
 
 }

@@ -10,17 +10,17 @@ import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.model.PhenopacketData;
 import org.p2gx.maxodiff.html.results.rankchange.RankChangeReport.Disease;
 import org.p2gx.maxodiff.html.results.rankchange.RankChangeReport.Finding;
-import org.p2gx.maxodiff.core.analysis.MaxoHpoTermIdMaps;
-import org.p2gx.maxodiff.core.analysis.RankChangeScorer;
-import org.p2gx.maxodiff.core.diffdg.DDxEngine;
-import org.p2gx.maxodiff.core.io.MdContext;
+import org.p2gx.maxodiff.core.analysis.TestProposer;
+import org.p2gx.maxodiff.core.io.DataVersions;
+import java.time.LocalDate;
 
 import java.util.*;
 import java.util.function.Function;
 
 /** What the HTML report on the mean rank change shows, ready for the template. */
 public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<SimpleTerm> excluded, int nDiseases,
-                               List<Row> tests, List<Detail> details, List<Hidden> hidden) {
+                               List<Row> tests, List<Detail> details, List<Hidden> hidden,
+                               List<Disease> diseases, Run run) {
 
     /** Tests with a box of their own. */
     static final int N_DETAILED = 10;
@@ -31,6 +31,10 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
     /** Tests in the overview before the rest is folded away. */
     static final int N_OVERVIEW = 20;
 
+    /** When and how the report was made. */
+    public record Run(String date, int draws, boolean showAll, boolean includeGeneral, DataVersions versions) {
+    }
+
     public List<Row> topTests() {
         return tests.subList(0, Math.min(N_OVERVIEW, tests.size()));
     }
@@ -40,7 +44,7 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
     }
 
     /** A candidate disease; the list given to {@link #of} is ordered by rank. */
-    public record Disease(String label, Map<TermId, Double> frequencies) {
+    public record Disease(String id, String label, Map<TermId, Double> frequencies) {
     }
 
     /** One line of the overview; {@code width} is the length of the bar in percent. */
@@ -74,10 +78,10 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
      */
     public static RankChangeReport of(PhenopacketData sample, List<ScoredTest> scored,
                                       Map<TermId, Set<TermId>> testTerms, List<Disease> diseases,
-                                      boolean showAll, boolean includeGeneral,
+                                      Run run,
                                       Function<TermId, String> maxoLabel, Function<TermId, String> hpoLabel) {
         List<ScoredTest> proposed = scored.stream()
-                .filter(t -> t.isProposed(showAll, includeGeneral))
+                .filter(t -> t.isProposed(run.showAll(), run.includeGeneral()))
                 .filter(t -> t.rank().meanRankChange() > 0)
                 .toList();
         double highest = proposed.isEmpty() ? 1 : proposed.getFirst().rank().meanRankChange();
@@ -92,7 +96,7 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
             int position = rows.size() + 1;
             String label = maxoLabel.apply(test.maxoId());
             rows.add(new Row(position, test.maxoId().getValue(), label,
-                    format("%.2f", test.rank().meanRankChange()),
+                    format("%.1f", test.rank().meanRankChange()),
                     100 * test.rank().meanRankChange() / highest,
                     format("%.1f", test.rank().meanFindings()),
                     test.probablyPerformed(), recorded(test, hpoLabel)));
@@ -101,13 +105,13 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
                         known, diseases, hpoLabel));
             }
         }
-        List<Hidden> hidden = showAll ? List.of() : scored.stream()
-                .filter(t -> t.probablyPerformed() && (includeGeneral || !t.general()))
+        List<Hidden> hidden = run.showAll() ? List.of() : scored.stream()
+                .filter(t -> t.probablyPerformed() && (run.includeGeneral() || !t.general()))
                 .map(t -> new Hidden(maxoLabel.apply(t.maxoId()),
                         format("%.2f", t.performed().probability()), recorded(t, hpoLabel)))
                 .toList();
         return new RankChangeReport(sample.sampleId(), sample.observed(), sample.excluded(), diseases.size(),
-                rows, details, hidden);
+                rows, details, hidden, diseases, run);
     }
 
     private static Detail detail(int position, String label, Set<TermId> testTerms, Set<TermId> known,
@@ -170,11 +174,13 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
         List<Disease> diseases = engine.run(sample).stream()   // best first
                 .limit(nDiseases)
                 .map(d -> context.resources().hpoDiseases().diseaseById(d.diseaseId()).orElseThrow())
-                .map(d -> new Disease(d.diseaseName(), RankChangeScorer.frequencies(d)))
+                .map(d -> new Disease(d.id().getValue(), d.diseaseName(), RankChangeScorer.frequencies(d)))
                 .toList();
+        Run run = new Run(LocalDate.now().toString(), TestProposer.DRAWS, showAll, includeGeneral,
+                context.resources().versions());
         return of(sample, scored,
                 MaxoHpoTermIdMaps.getMaxoToHpoTermIdMap(context.resources().maxoAnnotsMap()),
-                diseases, showAll, includeGeneral,
+                diseases, run,
                 id -> context.biometadataService().maxoLabel(id.getValue()).orElse("unknown"),
                 id -> context.biometadataService().hpoLabel(id).orElse(id.getValue()));
     }

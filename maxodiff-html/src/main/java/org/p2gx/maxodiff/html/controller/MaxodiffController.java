@@ -223,6 +223,14 @@ public class MaxodiffController {
     }
 
 
+    /** Forgets the uploaded patient, so that the form is shown instead of the same analysis again. */
+    @GetMapping("/new")
+    public String newAnalysis() {
+        sessionData.setPpkt(null);
+        sessionData.setRankMaxo(null);
+        return "redirect:/maxodiff";
+    }
+
     private Object rankChangeResults(PhenopacketData sample, int nDiseases, boolean showAll,
                                     boolean includeGeneral, Model model) {
         try (AnalysisGate.Ticket ignored = analysisGate.enter()) {
@@ -231,7 +239,7 @@ public class MaxodiffController {
                     nDiseases, sample, tests, showAll, includeGeneral);
             return ResponseEntity.ok()
                     .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
-                    .body(TleafResults.writeRankChangeHtml(report));
+                    .body(TleafResults.writeRankChangeHtml(report, true));
         } catch (ServerBusyException busy) {
             return busyPage(model);
         }

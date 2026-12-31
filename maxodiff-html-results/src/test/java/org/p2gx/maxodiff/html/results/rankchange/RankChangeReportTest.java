@@ -6,6 +6,7 @@ import org.p2gx.maxodiff.core.analysis.DiagnosticTestScorer.ScoredTest;
 import org.p2gx.maxodiff.core.analysis.PerformedTestEstimator;
 import org.p2gx.maxodiff.core.analysis.RankChangeScorer;
 import org.p2gx.maxodiff.core.analysis.SimpleTerm;
+import org.p2gx.maxodiff.core.io.DataVersions;
 import org.p2gx.maxodiff.core.model.PhenopacketData;
 import org.p2gx.maxodiff.html.results.tleaf.TleafResults;
 
@@ -31,11 +32,12 @@ class RankChangeReportTest {
     private static RankChangeReport report(boolean showAll) {
         var sample = new PhenopacketData("patient", List.of(SEIZURE), List.of(), List.of(), List.of(), false);
         var diseases = List.of(
-                new RankChangeReport.Disease("first disease", Map.of(SEIZURE.tid(), 0.9)),
-                new RankChangeReport.Disease("second disease", Map.of(ATAXIA, 0.75)));
+                new RankChangeReport.Disease("OMIM:000001", "first disease", Map.of(SEIZURE.tid(), 0.9)),
+                new RankChangeReport.Disease("OMIM:000002", "second disease", Map.of(ATAXIA, 0.75)));
         return RankChangeReport.of(sample, List.of(test(GAIT, 2, false), test(EEG, 1, true)),
                 Map.of(GAIT, Set.of(ATAXIA, SEIZURE.tid()), EEG, Set.of(SEIZURE.tid())), diseases,
-                showAll, false,
+                new RankChangeReport.Run("2026-01-02", 2000, showAll, false,
+                        new DataVersions("hpo-release", "hpoa-release", "annotation-release")),
                 id -> id.equals(GAIT) ? "gait assessment" : "electroencephalography",
                 id -> id.equals(ATAXIA) ? "Ataxia" : "Seizure");
     }
@@ -64,5 +66,13 @@ class RankChangeReportTest {
         assertTrue(html.contains("Ataxia"));
         assertTrue(html.contains("Left out: probably performed already"));
         assertTrue(html.contains("Suggested next tests"));
+        assertTrue(html.contains("Current differential diagnosis"));
+        assertTrue(html.contains("https://hpo.jax.org/browse/disease/OMIM:000001"));
+    }
+
+    @Test
+    void onlyTheServerReportLinksToANewAnalysis() {
+        assertFalse(TleafResults.writeRankChangeHtml(report(false)).contains("New analysis"));
+        assertTrue(TleafResults.writeRankChangeHtml(report(false), true).contains("New analysis"));
     }
 }

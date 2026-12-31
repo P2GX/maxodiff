@@ -17,7 +17,8 @@ public record MdResources(MinimalOntology hpo,
                           Map<SimpleTerm, Set<SimpleTerm>> maxoToHpoMap,
                           IcMicaData icMicaData,
                           Map<TermId, Double> termToIcMap,
-                          List<HpoFrequency> hpoFrequencies) {
+                          List<HpoFrequency> hpoFrequencies,
+                          DataVersions versions) {
 
     public MdResources {
         hpoFrequencies = hpoFrequencies == null ? null : List.copyOf(hpoFrequencies); // read-only, shared by all requests
@@ -28,6 +29,6 @@ public record MdResources(MinimalOntology hpo,
                        Map<SimpleTerm, Set<SimpleTerm>> maxoAnnotsMap,
                        Map<SimpleTerm, Set<SimpleTerm>> maxoToHpoMap,
                        IcMicaData icMicaData, Map<TermId, Double> termToIcMap) {
-        this(hpo, hpoDiseases, maxoAnnotsMap, maxoToHpoMap, icMicaData, termToIcMap, null);
+        this(hpo, hpoDiseases, maxoAnnotsMap, maxoToHpoMap, icMicaData, termToIcMap, null, null);
     }
 }

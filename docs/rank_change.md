@@ -131,8 +131,12 @@ were probably performed already** on the web page.
 The report opens with the three tests with the highest mean rank change. Click
 a test to see the findings that it could reveal.
 
-The report starts with the patient's observed and excluded HPO terms. The
-command line writes it as an HTML file, together with a table of the tests (TSV).
+It then shows the patient's observed and excluded HPO terms and the current
+differential diagnosis, which is the Phenomizer ranking of the observed terms.
+The first 10 diseases are shown and the others can be unfolded.
+
+The command line writes the report as an HTML file, together with a table of the
+tests (TSV).
 
 ### Proposed tests
 
@@ -149,18 +153,20 @@ others can be unfolded.
 
 ### Findings by disease
 
-Each of the first 10 tests has a table of its own:
+Each of the first 10 tests has a table of its own. The first three are open;
+click a heading to open the others.
 
-- The **columns** are findings that the test could reveal and that are not yet
+- The **rows** are findings that the test could reveal and that are not yet
   recorded. Up to 12 are shown, those most expected in the leading candidates
   first.
-- The **rows** are candidate diseases that have at least one of these findings,
-  numbered by their current rank. Up to 10 are shown.
+- The **columns** are candidate diseases that have at least one of these
+  findings, numbered by their current rank. The names are listed below the
+  table. Up to 10 are shown.
 - Each **cell** is the frequency of the finding in the disease. A darker cell
   means a higher frequency. An empty cell means that the disease is not annotated
   with the finding.
 
-A test is most useful for telling diseases apart if the rows differ: a finding
+A test is most useful for telling diseases apart if the columns differ: a finding
 that is frequent in one candidate and missing in another.
 
 ### Left out: probably performed already

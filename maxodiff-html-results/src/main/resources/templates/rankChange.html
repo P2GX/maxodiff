@@ -26,11 +26,12 @@
         .recorded { color: #555; font-size: 0.9em; max-width: 36ch; }
         .note { color: #555; font-size: 0.85em; }
         table.heat th, table.heat td { border: 1px solid #dfe5ec; }
-        table.heat thead th { vertical-align: bottom; font-weight: normal; text-align: center; }
-        table.heat thead th a { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap;
-                                max-height: 16em; overflow: hidden; text-overflow: ellipsis; }
-        table.heat td.f { text-align: center; min-width: 34px; padding: 5px 3px; font-size: 0.85em; }
-        table.heat th.d { font-weight: normal; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        details.test > summary { margin-top: 0; }
+        details.test > summary h2 { display: inline; }
+        table.heat th.rank { text-align: center; }
+        table.heat th.f { font-weight: normal; }
+        table.heat td.f { text-align: center; min-width: 46px; padding: 5px 3px; font-size: 0.85em; }
+        ul.key { columns: 2; list-style: none; padding: 0; font-size: 0.85em; line-height: 1.6; }
         .term { display: inline-block; margin: 0 0.3em 0.35em 0; padding: 0.1em 0.65em; border: 1px solid;
                 border-radius: 1em; font-size: 0.88em; line-height: 1.5; }
         .term.observed { background: rgba(40,167,69,0.07); border-color: rgba(40,167,69,0.35); color: #155724; }
@@ -39,6 +40,7 @@
 </head>
 <body>
 <h1 th:text="${report.sampleId}">patient</h1>
+<p th:if="${onServer}"><a href="new">New analysis</a></p>
 <section class="box" th:unless="${report.tests.isEmpty()}">
     <h2>Suggested next tests</h2>
     <ol class="suggested">
@@ -63,6 +65,33 @@
     </details>
 </section>
 
+<section class="box" th:unless="${report.diseases.isEmpty()}">
+    <h2>Current differential diagnosis</h2>
+    <p class="note">The diseases that fit the observed findings best, before any further test (Phenomizer ranking).</p>
+    <table>
+        <thead><tr><th scope="col" class="num">Rank</th><th scope="col">Disease</th></tr></thead>
+        <tbody>
+        <tr th:each="d, s : ${report.diseases}" th:if="${s.count <= 10}">
+            <td class="num" th:text="${s.count}">1</td>
+            <td><a target="_blank" th:href="|https://hpo.jax.org/browse/disease/${d.id}|" th:text="${d.label}">disease</a>
+                <span class="id" th:text="${d.id}">OMIM:000000</span></td>
+        </tr>
+        </tbody>
+    </table>
+    <details th:if="${report.diseases.size() > 10}">
+        <summary th:text="|${report.diseases.size() - 10} more diseases|">more diseases</summary>
+        <table>
+            <thead><tr><th scope="col" class="num">Rank</th><th scope="col">Disease</th></tr></thead>
+            <tbody>
+            <tr th:each="d, s : ${report.diseases}" th:if="${s.count > 10}">
+                <td class="num" th:text="${s.count}">11</td>
+                <td><a target="_blank" th:href="|https://hpo.jax.org/browse/disease/${d.id}|" th:text="${d.label}">disease</a>
+                    <span class="id" th:text="${d.id}">OMIM:000000</span></td>
+            </tr>
+            </tbody>
+        </table>
+    </details>
+</section>
 <p>The <b th:text="${report.nDiseases}">20</b> most likely diseases were compared. The <b>mean rank change</b> is the
     average number of places a disease moves in the differential diagnosis after a test. A high value means that the test
     is likely to reorder the list. It does not mean that the correct diagnosis moves up.</p>
@@ -73,14 +102,13 @@
     <table>
         <thead>
         <tr><th scope="col" class="num">#</th><th scope="col">Test</th><th scope="col">Mean rank change</th>
-            <th scope="col" class="num">Expected findings</th><th scope="col">Already recorded</th></tr>
+            <th scope="col" class="num">Findings per test (average)</th><th scope="col">Already recorded</th></tr>
         </thead>
         <tbody>
         <tr th:each="row : ${report.topTests()}">
             <td class="num" th:text="${row.position}">1</td>
-            <td><a th:href="|#test-${row.position}|" th:if="${row.position <= report.details.size()}" th:text="${row.label}">test</a>
-                <span th:unless="${row.position <= report.details.size()}" th:text="${row.label}">test</span>
-                <span class="id" th:text="${row.maxoId}">MAXO:0000000</span>
+            <td><a th:href="|#test-${row.position}|" th:if="${row.position <= report.details.size()}" th:title="${row.maxoId}" th:text="${row.label}">test</a>
+                <span th:unless="${row.position <= report.details.size()}" th:title="${row.maxoId}" th:text="${row.label}">test</span>
                 <div class="note" th:if="${row.probablyPerformed}">probably performed already</div></td>
             <td class="change"><span class="bar"><span th:style="|width: ${row.width}%|"></span></span><span th:text="${row.rankChange}">1.0</span></td>
             <td class="num" th:text="${row.expectedFindings}">1.0</td>
@@ -93,14 +121,13 @@
         <table>
         <thead>
         <tr><th scope="col" class="num">#</th><th scope="col">Test</th><th scope="col">Mean rank change</th>
-            <th scope="col" class="num">Expected findings</th><th scope="col">Already recorded</th></tr>
+            <th scope="col" class="num">Findings per test (average)</th><th scope="col">Already recorded</th></tr>
         </thead>
         <tbody>
         <tr th:each="row : ${report.otherTests()}">
             <td class="num" th:text="${row.position}">1</td>
-            <td><a th:href="|#test-${row.position}|" th:if="${row.position <= report.details.size()}" th:text="${row.label}">test</a>
-                <span th:unless="${row.position <= report.details.size()}" th:text="${row.label}">test</span>
-                <span class="id" th:text="${row.maxoId}">MAXO:0000000</span>
+            <td><a th:href="|#test-${row.position}|" th:if="${row.position <= report.details.size()}" th:title="${row.maxoId}" th:text="${row.label}">test</a>
+                     <span th:unless="${row.position <= report.details.size()}" th:title="${row.maxoId}" th:text="${row.label}">test</span>
                 <div class="note" th:if="${row.probablyPerformed}">probably performed already</div></td>
             <td class="change"><span class="bar"><span th:style="|width: ${row.width}%|"></span></span><span th:text="${row.rankChange}">1.0</span></td>
             <td class="num" th:text="${row.expectedFindings}">1.0</td>
@@ -112,23 +139,30 @@
 </section>
 
 <section class="box" th:each="detail : ${report.details}" th:id="|test-${detail.position}|">
-    <h2 th:text="|${detail.position}. ${detail.label}|">test</h2>
-    <p class="note">Findings not yet recorded that this test could reveal, with their annotated frequencies in the
-        leading diseases. Diseases are numbered by their current rank.
-        <span th:if="${detail.moreFindings > 0}" th:text="|${detail.moreFindings} less likely findings are not shown.|"></span></p>
-    <table class="heat">
-        <thead>
-        <tr><th scope="col">Disease</th>
-            <th scope="col" th:each="f : ${detail.findings}"><a target="_blank" th:title="${f.label}"
-                th:href="|https://hpo.jax.org/browse/term/${f.id}|" th:text="${f.label}">finding</a></th></tr>
-        </thead>
-        <tbody>
-        <tr th:each="row : ${detail.rows}">
-            <th scope="row" class="d" th:title="${row.label}" th:text="|${row.rank}. ${row.label}|">disease</th>
-            <td class="f" th:each="cell : ${row.cells}" th:style="${cell.style}" th:text="${cell.text}"></td>
-        </tr>
-        </tbody>
-    </table>
+    <details class="test" th:open="${detail.position <= 3}">
+        <summary><h2 th:text="|${detail.position}. ${detail.label}|">test</h2></summary>
+        <p class="note">Findings not yet recorded that this test could reveal (rows), with their annotated frequencies
+            in the leading diseases (columns). A column number is the current rank of the disease.
+            <span th:if="${detail.moreFindings > 0}" th:text="|${detail.moreFindings} less likely findings are not shown.|"></span></p>
+        <table class="heat">
+            <thead>
+            <tr><th scope="col">Finding</th>
+                <th scope="col" class="rank" th:each="row : ${detail.rows}" th:title="${row.label}"
+                    th:text="${row.rank}">1</th></tr>
+            </thead>
+            <tbody>
+            <tr th:each="f, i : ${detail.findings}">
+                <th scope="row" class="f"><a target="_blank" th:href="|https://hpo.jax.org/browse/term/${f.id}|"
+                                           th:text="${f.label}">finding</a></th>
+                <td class="f" th:each="row : ${detail.rows}" th:with="cell=${row.cells[i.index]}"
+                    th:title="|${f.label} in ${row.label}|" th:style="${cell.style}" th:text="${cell.text}"></td>
+            </tr>
+            </tbody>
+        </table>
+        <ul class="key">
+            <li th:each="row : ${detail.rows}" th:text="|${row.rank}. ${row.label}|">disease</li>
+        </ul>
+    </details>
 </section>
 
 <section class="box" th:unless="${report.hidden.isEmpty()}">
@@ -144,5 +178,9 @@
     </table>
     <p class="note">This is estimated from the findings alone. To propose these tests too, choose to show all tests (<code>--show-all</code> on the command line).</p>
 </section>
+<footer class="note">
+    <p th:text="|Report of ${report.run.date}: ${report.nDiseases} diseases, ${report.run.draws} simulations per test. Tests probably performed already: ${report.run.showAll ? 'shown' : 'left out'}. General tests: ${report.run.includeGeneral ? 'included' : 'left out'}.|">settings</p>
+    <p th:text="|HPO ${report.run.versions.hpo}. Disease annotations (phenotype.hpoa) ${report.run.versions.hpoa}. MAxO diagnostic annotations ${report.run.versions.annotations}.|">versions</p>
+</footer>
 </body>
 </html>

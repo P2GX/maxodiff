@@ -105,17 +105,4 @@ public class AnalyzeCommand extends DDxCommand {
         LOGGER.info("Wrote {} tests to {}", lines.size() - 1, path);
     }
 
-    private RankChangeReport report(MdContext context, DDxEngine engine, PhenopacketData sample,
-                                    List<DiagnosticTestScorer.ScoredTest> tests) {
-        List<RankChangeReport.Disease> diseases = engine.run(sample).stream()   // best first
-                .limit(nDiseases)
-                .map(d -> context.resources().hpoDiseases().diseaseById(d.diseaseId()).orElseThrow())
-                .map(d -> new RankChangeReport.Disease(d.diseaseName(), RankChangeScorer.frequencies(d)))
-                .toList();
-        return RankChangeReport.of(sample, tests,
-                MaxoHpoTermIdMaps.getMaxoToHpoTermIdMap(context.resources().maxoAnnotsMap()),
-                diseases, showAll, includeGeneral,
-                id -> context.biometadataService().maxoLabel(id.getValue()).orElse("unknown"),
-                id -> context.biometadataService().hpoLabel(id).orElse(id.getValue()));
-    }
 }
