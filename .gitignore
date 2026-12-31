@@ -41,3 +41,6 @@ term-pair-similarity.csv.gz
 postman/
 .postman/
 
+**.pdf
+**.png
+**.svg

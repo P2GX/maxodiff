@@ -1,13 +1,11 @@
 package org.p2gx.maxodiff.cli.cmd;
 
-import org.monarchinitiative.phenol.annotations.formats.hpo.HpoDiseases;
 import org.monarchinitiative.phenol.ontology.data.TermId;
 import org.p2gx.maxodiff.core.MaxodiffAnalysisRunner;
 import org.p2gx.maxodiff.core.analysis.*;
 import org.p2gx.maxodiff.core.diffdg.DDxEngine;
 import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.io.impl.MdContextBuilder;
-import org.p2gx.maxodiff.core.model.DifferentialDiagnosis;
 import org.p2gx.maxodiff.core.model.PhenopacketData;
 import org.p2gx.maxodiff.core.phenomizer.PhenomizerDDxEngine;
 import org.slf4j.Logger;
@@ -21,8 +19,6 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Function;
-import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -31,7 +27,6 @@ import java.util.stream.Stream;
         description = "Compare maxodiff with the mean rank change")
 public class CompareScoresCommand extends BaseCommand {
     private static final Logger LOGGER = LoggerFactory.getLogger(CompareScoresCommand.class);
-    private static final long SEED = 42;
 
     @CommandLine.ArgGroup(multiplicity = "1")
     private Input input;
@@ -56,18 +51,18 @@ public class CompareScoresCommand extends BaseCommand {
 
     @CommandLine.Option(names = "--prior",
             description = "Probability that a test was performed, before looking at the findings (default: ${DEFAULT-VALUE}).")
-    private double prior = 0.5;
+    private double prior = TestProposer.PRIOR;
 
     @CommandLine.Option(names = "--q",
             description = "How often a finding that only one test detects is recorded without it (default: ${DEFAULT-VALUE}).")
-    private double q = 0.2;
+    private double q = TestProposer.Q;
 
     @CommandLine.Option(names = "--hide-threshold",
             description = "A test was probably performed if its probability is at least this (default: ${DEFAULT-VALUE}).")
-    private double hideThreshold = 0.9;
+    private double hideThreshold = TestProposer.HIDE_THRESHOLD;
 
     @CommandLine.Option(names = "--draws", description = "Draws for the mean rank change (default: ${DEFAULT-VALUE}).")
-    private int draws = 2000;
+    private int draws = TestProposer.DRAWS;
 
     @CommandLine.Option(names = "--skip-maxodiff", description = "Compute only the mean rank change.")
     private boolean skipMaxodiff;
@@ -80,11 +75,7 @@ public class CompareScoresCommand extends BaseCommand {
 
     // loaded once and used for every case
     private MdContext context;
-    private DDxEngine engine;
-    private Map<TermId, Set<TermId>> tests;
-    private GeneralTestFilter general;
-    private Function<TermId, Iterable<TermId>> ancestors;
-    private ToDoubleFunction<TermId> recordedWithoutTest;
+    private TestProposer proposer;
     private MaxodiffAnalysisRunner maxodiff;
 
     @Override
@@ -95,11 +86,9 @@ public class CompareScoresCommand extends BaseCommand {
         List<Path> paths = phenopackets();
 
         context = MdContextBuilder.buildContext(maxoDataPath, nRepetitions, nDiseases, true);
-        engine = new PhenomizerDDxEngine(context);
-        tests = MaxoHpoTermIdMaps.getMaxoToHpoTermIdMap(context.resources().maxoAnnotsMap());
-        general = GeneralTestFilter.fromMaxoJson(maxoDataPath.resolve("maxo.json"));
-        ancestors = term -> context.resources().hpo().graph().getAncestors(term);
-        recordedWithoutTest = PerformedTestEstimator.sharedAmongTests(q, tests.values(), ancestors);
+        DDxEngine engine = new PhenomizerDDxEngine(context);
+        proposer = new TestProposer(context, engine, maxoDataPath.resolve("maxo.json"), nDiseases, draws,
+                q, prior, hideThreshold);
 
         int failed = 0;
         // both files are replaced, not appended to
@@ -136,7 +125,7 @@ public class CompareScoresCommand extends BaseCommand {
     }
 
     private void analyze(PhenopacketData sample, BufferedWriter testTable, BufferedWriter caseTable) throws Exception {
-        List<DiagnosticTestScorer.ScoredTest> scored = score(sample);
+        List<DiagnosticTestScorer.ScoredTest> scored = proposer.score(sample);
 
         Map<TermId, Double> maxodiffScores = new HashMap<>();
         if (!skipMaxodiff) {
@@ -183,27 +172,6 @@ public class CompareScoresCommand extends BaseCommand {
         }
         testTable.flush();
         caseTable.flush();
-    }
-
-    private List<DiagnosticTestScorer.ScoredTest> score(PhenopacketData sample) {
-        HpoDiseases hpoDiseases = context.resources().hpoDiseases();
-        RankChangeScorer rankChange =
-                RankChangeScorer.forPatient(sample, engine, hpoDiseases, nDiseases, draws, SEED);
-
-        List<Map<TermId, Double>> diseases = engine.run(sample).stream()   // best first
-                .limit(nDiseases)
-                .map(DifferentialDiagnosis::diseaseId)
-                .map(id -> RankChangeScorer.frequencies(hpoDiseases.diseaseById(id).orElseThrow()))
-                .toList();
-        PerformedTestEstimator performed = new PerformedTestEstimator(diseases,
-                sample.observed().stream().map(SimpleTerm::tid).toList(),
-                sample.excluded().stream().map(SimpleTerm::tid).toList(),
-                ancestors, recordedWithoutTest, prior);
-
-        // leave out the tests that the phenopacket records as performed
-        Map<TermId, Set<TermId>> candidates = new HashMap<>(tests);
-        candidates.keySet().removeAll(sample.maxoProcedureIds());
-        return new DiagnosticTestScorer(rankChange, performed, general, hideThreshold).score(candidates);
     }
 
     private String label(TermId maxoId) {

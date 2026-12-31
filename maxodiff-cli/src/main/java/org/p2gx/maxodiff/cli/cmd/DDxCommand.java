@@ -63,6 +63,10 @@ public class DDxCommand extends BaseCommand {
     @CommandLine.Option(names = { "-t", "--nThreads" }, description = "Number of threads to use for analysis.")
     protected int nThreads = defaultThreads();
 
+    protected boolean isJsonRequested() {
+        return outputJson;
+    }
+
     @Override
     public Integer execute() throws Exception {
         if (!isValidThreadCount(nThreads)) {

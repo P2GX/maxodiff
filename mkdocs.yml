@@ -35,7 +35,9 @@ nav:
 - Home: 'index.md'
 - Background: 'background.md'
 - Setup: 'setup.md'
-- Understanding maxodiff: 'understanding.md'
+- Algorithms:
+  - Understanding maxodiff: 'understanding.md'
+  - Comparing test scores: 'comparing_scores.md'
 - SAMS: 'sams.md'
 - Server setup: 'setup-server.md'
 - Web server: 'api.md'

@@ -3,6 +3,7 @@ package org.p2gx.maxodiff.cli.cmd;
 import org.p2gx.maxodiff.cli.benchmarking.BaseBenchmarker;
 import org.p2gx.maxodiff.cli.benchmarking.BenchmarkProcedure;
 import org.p2gx.maxodiff.cli.benchmarking.BenchmarkResult;
+import org.p2gx.maxodiff.cli.benchmarking.TestSelection;
 import org.p2gx.maxodiff.core.analysis.*;
 import org.p2gx.maxodiff.core.diffdg.DDxEngine;
 import org.p2gx.maxodiff.core.io.MdContext;
@@ -54,6 +55,15 @@ public class BenchmarkingCommand extends DDxCommand {
             description = "Directory with phenopackets for benchmarking")
     private Path ppktDir = null;
 
+    @CommandLine.Option(names = "--select",
+            description = "Score that chooses the MAxO term to benchmark: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
+    private TestSelection selection = TestSelection.MAXODIFF;
+
+    @CommandLine.Option(names = "--filter",
+            description = "Do not choose general tests or tests that were probably performed already.")
+    private boolean filter;
+
+    private TestProposer proposer;   // only needed for --select RANK_CHANGE or --filter
     private DDxEngine phenomizer;
     private MdContext context;
     private List<HpoFrequency> hpoFrequencies;
@@ -71,6 +81,10 @@ public class BenchmarkingCommand extends DDxCommand {
 
         this.phenomizer = new PhenomizerDDxEngine(context);
         Map<TermId, Double> termToIcMap = context.resources().termToIcMap();
+        if (selection != TestSelection.MAXODIFF || filter) {
+            proposer = new TestProposer(context, phenomizer, maxoDataPath.resolve("maxo.json"), nDiseases,
+                    TestProposer.DRAWS, TestProposer.Q, TestProposer.PRIOR, TestProposer.HIDE_THRESHOLD);
+        }
 
         if (this.phenopacketPath != null && this.phenopacketPath.toFile().isFile()) {
             List<BenchmarkResult> results = runShuffleOnePPkt(this.phenopacketPath, termToIcMap);
@@ -136,6 +150,7 @@ public class BenchmarkingCommand extends DDxCommand {
             try (ExecutorService executor = Executors.newFixedThreadPool(nThreads)) {
                 initialResults = benchmarker.standardRun(executor);
             }
+            initialResults = chosenFirst(ppktData, initialResults);
 
             String ppktId = benchmarker.getSample().sampleId();
             TermId topMaxo = initialResults.getFirst().maxoTerm().tid();
@@ -193,6 +208,17 @@ public class BenchmarkingCommand extends DDxCommand {
         return resultList;
     }
 
+
+    /** Moves the chosen MAxO term to the front; the first result is the one that is benchmarked. */
+    private List<RankedMaxoResult> chosenFirst(PhenopacketData sample, List<RankedMaxoResult> results) {
+        List<DiagnosticTestScorer.ScoredTest> scored = proposer == null ? List.of() : proposer.score(sample);
+        List<TermId> order = results.stream().map(r -> r.maxoTerm().tid()).toList();
+        TermId chosen = selection.choose(order, scored, filter)
+                .orElseThrow(() -> new IllegalStateException("No MAxO term left for " + sample.sampleId()));
+        List<RankedMaxoResult> reordered = new ArrayList<>(results);
+        reordered.addFirst(reordered.remove(order.indexOf(chosen)));
+        return reordered;
+    }
 
     private BenchmarkResult getShuffledBenchmarkResult(String ppktId,
                                                        List<RankedMaxoResult> initialResults,
