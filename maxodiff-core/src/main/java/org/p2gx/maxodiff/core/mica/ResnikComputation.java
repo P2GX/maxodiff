@@ -114,19 +114,17 @@ public class ResnikComputation {
         double[] micas = flatData.icMicas();
 
         int progressStep = Math.max(1, size / 100);
-        ProgressBar progress = new ProgressBar("Serializing", progressStep);
+        ProgressBar progress = new ProgressBar("Reconstructing", 100);
         for (int i = 0; i < size; i++) {
             TermId tidA = TermId.of(termsA[i]);
             TermId tidB = TermId.of(termsB[i]);
             TermPair tp = TermPair.symmetric(tidA, tidB);
             resnikMap.put(tp, micas[i]);
-              if (i % progressStep == 0 || i == size - 1) {
+            if (i % progressStep == 0) {
                 progress.step();
             }
-            i++;
-
         }
-        System.err.println();
+        progress.finish();
 
         long totalEndTime = System.currentTimeMillis();
         System.err.printf("Map fully built! Total load time: %d ms.%n", (totalEndTime - startTime));
