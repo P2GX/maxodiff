@@ -128,6 +128,9 @@ were probably performed already** on the web page.
 
 ## Reading the report
 
+The report opens with the three tests with the highest mean rank change. Click
+a test to see the findings that it could reveal.
+
 The report starts with the patient's observed and excluded HPO terms. The
 command line writes it as an HTML file, together with a table of the tests (TSV).
 

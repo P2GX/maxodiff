@@ -20,6 +20,9 @@
         .bar span { display: block; height: 100%; background: #2a78d6; border-radius: 0 3px 3px 0; }
         td.change { white-space: nowrap; }
         summary { cursor: pointer; color: #007acc; margin-top: 0.8em; }
+        ol.suggested { margin: 0; padding-left: 1.4em; }
+        ol.suggested li { margin-bottom: 0.7em; }
+        ol.suggested a { font-size: 1.15em; font-weight: bold; }
         .recorded { color: #555; font-size: 0.9em; max-width: 36ch; }
         .note { color: #555; font-size: 0.85em; }
         table.heat th, table.heat td { border: 1px solid #dfe5ec; }
@@ -36,16 +39,28 @@
 </head>
 <body>
 <h1 th:text="${report.sampleId}">patient</h1>
+<section class="box" th:unless="${report.tests.isEmpty()}">
+    <h2>Suggested next tests</h2>
+    <ol class="suggested">
+        <li th:each="row : ${report.tests}" th:if="${row.position <= 3}">
+            <a th:href="|#test-${row.position}|" th:text="${row.label}">test</a>
+            <div class="note" th:text="|Moves a candidate disease ${row.rankChange} places on average|">change</div>
+            <div class="note" th:unless="${row.recorded.isEmpty()}" th:text="|Already recorded: ${row.recorded}|">recorded</div>
+            <div class="note" th:if="${row.probablyPerformed}">Probably performed already</div>
+        </li>
+    </ol>
+</section>
 
 <section class="box" aria-label="Patient summary">
     <p><b>Observed:</b>
         <a class="term observed" th:each="t : ${report.observed}" target="_blank"
            th:href="|https://hpo.jax.org/browse/term/${t.tid.value}|" th:title="${t.tid.value}" th:text="${t.label}">term</a>
         <span class="note" th:if="${report.observed.isEmpty()}">none</span></p>
-    <p><b>Excluded:</b>
-        <a class="term excluded" th:each="t : ${report.excluded}" target="_blank"
-           th:href="|https://hpo.jax.org/browse/term/${t.tid.value}|" th:title="${t.tid.value}" th:text="${t.label}">term</a>
-        <span class="note" th:if="${report.excluded.isEmpty()}">none</span></p>
+    <details th:unless="${report.excluded.isEmpty()}">
+        <summary th:text="|Excluded findings (${report.excluded.size()})|">Excluded findings</summary>
+        <p><a class="term excluded" th:each="t : ${report.excluded}" target="_blank"
+            th:href="|https://hpo.jax.org/browse/term/${t.tid.value}|" th:title="${t.tid.value}" th:text="${t.label}">term</a></p>
+    </details>
 </section>
 
 <p>The <b th:text="${report.nDiseases}">20</b> most likely diseases were compared. The <b>mean rank change</b> is the

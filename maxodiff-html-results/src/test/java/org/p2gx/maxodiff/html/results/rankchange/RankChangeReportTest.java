@@ -63,5 +63,6 @@ class RankChangeReportTest {
         assertTrue(html.contains("gait assessment"));
         assertTrue(html.contains("Ataxia"));
         assertTrue(html.contains("Left out: probably performed already"));
+        assertTrue(html.contains("Suggested next tests"));
     }
 }
