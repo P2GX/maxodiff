@@ -36,16 +36,28 @@ If Java reports a heap space error or the server stalls at
 
 ## Use the web page
 
-1. Choose a phenopacket file in the **Sample Input** box. The observed and
-   excluded HPO terms are displayed.
-2. Choose the **number of diseases** (20 or 40) and the **number of
-   repetitions** (20 to 100).
-3. Choose the output: **HTML** shows the
-   [results page](understanding.md), **JSON** returns the raw data.
-4. Click **Run maxodiff**.
+1. Choose a phenopacket file under **Patient**. The observed and excluded HPO
+   terms are displayed.
+2. Choose the **scoring method**:
+    - **Mean rank change** (default): how many places the diseases are expected
+      to move in the differential diagnosis. See
+      [Comparing test scores](comparing_scores.md).
+    - **maxodiff**: the simulation based score. See
+      [Understanding maxodiff](understanding.md).
+3. Choose the number of **diseases to compare** (20 or 40).
+4. Choose the settings of your method:
+    - **Mean rank change:** tests that were probably performed already and
+      general tests, such as specialist evaluations, are not proposed. Tick the
+      boxes to include them. Procedures that the phenopacket lists as performed
+      are never proposed.
+    - **maxodiff:** choose the number of **simulations** (20 to 100) and the
+      result format, a results page or the raw data as JSON.
+5. Click **Run maxodiff**.
 
-The analysis takes between 30 seconds and a few minutes, depending on the
-number of repetitions and HPO terms.
+Mean rank change takes a few seconds. maxodiff takes a few minutes, depending
+on the number of simulations and HPO terms, and on the number of processors.
+
+The [JSON API](api.md) still uses the maxodiff score.
 
 If a value is outside the allowed range, the page does not run the analysis. It
 explains in plain language what is wrong and what you can do.
