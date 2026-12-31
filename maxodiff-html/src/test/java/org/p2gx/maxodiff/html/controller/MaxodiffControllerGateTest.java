@@ -20,7 +20,7 @@ class MaxodiffControllerGateTest {
     private static final Phenopacket PPKT = Phenopacket.newBuilder().setId("p1").build();
 
     private static MaxodiffController controllerWith(AnalysisGate gate) {
-        return new MaxodiffController(null, null, null, gate);   // the gate comes before any use of the others
+        return new MaxodiffController(null, null, null, gate, null);   // the gate comes before any use of the others
     }
 
     @Test

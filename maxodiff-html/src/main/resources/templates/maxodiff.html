@@ -166,6 +166,15 @@
             </section>
 
             <section class="card" aria-labelledby="step2">
+                <fieldset>
+                    <legend>Scoring method</legend>
+                    <label class="radio"><input type="radio" name="method" value="RANK_CHANGE"
+                                                th:checked="${method == null or method.name() == 'RANK_CHANGE'}"/>
+                        <span>Mean rank change (recommended): how many places the diseases are expected to move</span></label>
+                    <label class="radio"><input type="radio" name="method" value="MAXODIFF"
+                                                th:checked="${method != null and method.name() == 'MAXODIFF'}"/>
+                        <span>maxodiff: the simulation based score, slower</span></label>
+                </fieldset>
                 <h2 id="step2"><span class="step">2</span> Settings</h2>
                 <div class="grid">
                     <div>
@@ -176,7 +185,7 @@
                         </select>
                         <p class="hint">How many of the most likely diagnoses are followed. 20 is usually enough.</p>
                     </div>
-                    <div>
+                    <div data-method="MAXODIFF">
                         <label for="nRepetitions">Simulations</label>
                         <select name="nRepetitions" id="nRepetitions">
                             <option value="20" th:selected="${(nRepetitions ?: 80) == 20}">20</option>
@@ -188,7 +197,16 @@
                         <p class="hint">More simulations give more stable results and take longer.</p>
                     </div>
                 </div>
-                <fieldset>
+                <fieldset data-method="RANK_CHANGE">
+                    <legend>Tests to propose</legend>
+                    <label class="radio"><input type="checkbox" name="showAll" value="true"
+                                                th:checked="${showAll == true}"/>
+                        <span>Also tests that were probably performed already</span></label>
+                    <label class="radio"><input type="checkbox" name="includeGeneral" value="true"
+                                                th:checked="${includeGeneral == true}"/>
+                        <span>Also general tests, such as specialist evaluations</span></label>
+                </fieldset>
+                <fieldset data-method="MAXODIFF">
                     <legend>Result format</legend>
                     <label class="radio"><input type="radio" name="outputJson" value="false"
                                                 th:checked="${outputJson != true}"/>
@@ -204,7 +222,7 @@
                 <div class="run">
                     <button type="submit" id="submitButton" th:disabled="${sample == null}">Run maxodiff</button>
                     <p id="runStatus" class="status" role="status" hidden>
-                        Analysis running. This usually takes about a minute. Please keep this page open.</p>
+                        Analysis running. Mean rank change takes a few seconds, maxodiff a few minutes. Please keep this page open.</p>
                 </div>
             </section>
         </form>
@@ -278,6 +296,19 @@
                         + 'phenopacket in JSON format and try again.');
                 });
         }
+
+        // Only show the settings of the chosen method. Hidden settings are disabled, so that they are not sent.
+        function showSettingsOfMethod() {
+            const method = form.querySelector('input[name="method"]:checked').value;
+            form.querySelectorAll('[data-method]').forEach(element => {
+                const used = element.dataset.method === method;
+                element.hidden = !used;
+                element.querySelectorAll('input, select').forEach(input => input.disabled = !used);
+            });
+        }
+        form.querySelectorAll('input[name="method"]').forEach(input =>
+            input.addEventListener('change', showSettingsOfMethod));
+        showSettingsOfMethod();
 
         // The analysis takes a while and the page waits for it: tell the user, and prevent a second click.
         form.addEventListener('submit', () => {

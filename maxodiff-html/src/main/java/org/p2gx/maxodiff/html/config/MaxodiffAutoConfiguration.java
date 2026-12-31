@@ -23,6 +23,9 @@ import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.protobuf.ProtobufHttpMessageConverter;
 import org.springframework.web.filter.UrlHandlerFilter;
+import org.p2gx.maxodiff.core.analysis.TestProposer;
+import org.p2gx.maxodiff.core.phenomizer.PhenomizerDDxEngine;
+import java.io.IOException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,6 +33,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+
+
 
 @Configuration
 @EnableConfigurationProperties({MaxodiffProperties.class})
@@ -53,6 +58,14 @@ public class MaxodiffAutoConfiguration {
     @Bean
     public MdContext mdContext(Path maxodiffDataDirectory) throws Exception {
         return MdContextBuilder.buildContext(maxodiffDataDirectory, 100, 20, true);
+    }
+
+    /** Scores the tests by their mean rank change; created once and shared by all requests. */
+    @Bean
+    public TestProposer testProposer(MdContext mdContext, Path maxodiffDataDirectory) throws IOException {
+        return new TestProposer(mdContext, new PhenomizerDDxEngine(mdContext),
+                maxodiffDataDirectory.resolve("maxo.json"), 20,
+                TestProposer.DRAWS, TestProposer.Q, TestProposer.PRIOR, TestProposer.HIDE_THRESHOLD);
     }
 
     @Bean

@@ -36,6 +36,10 @@ import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
+import org.p2gx.maxodiff.html.results.rankchange.RankChangeReport;
+import java.nio.charset.StandardCharsets;
+
+
 
 @Controller("/maxodiff")
 public class MaxodiffController {
@@ -48,15 +52,19 @@ public class MaxodiffController {
 
     private final AnalysisGate analysisGate;
 
+    private final TestProposer testProposer;
+
     public MaxodiffController(
             UserSessionData sessionData,
             MdContext context,
             ExecutorService executor,
-            AnalysisGate analysisGate) {
+            AnalysisGate analysisGate,
+            TestProposer testProposer) {
         this.sessionData = sessionData;
         this.mdContext = context;
         this.executor = executor;
         this.analysisGate = analysisGate;
+        this.testProposer = testProposer;
     }
 
     private ModelAndView problemPage(Model model, HttpStatus status, List<UserFacingProblem> problems) {
@@ -74,11 +82,18 @@ public class MaxodiffController {
     public Object showResults(@RequestParam(value = "nDiseases", defaultValue = "20") Integer nDiseases,
                               @RequestParam(value = "nRepetitions", defaultValue = "80") Integer nRepetitions,
                               @RequestParam(value = "outputJson", required = false) boolean outputJson,
+                            @RequestParam(value = "method", defaultValue = "RANK_CHANGE") ScoringMethod method,
+                            @RequestParam(value = "showAll", required = false) boolean showAll,
+                            @RequestParam(value = "includeGeneral", required = false) boolean includeGeneral,
                               Model model) throws Exception {
         List<UserFacingProblem> problems = AnalysisLimits.check(nDiseases, nRepetitions);
         if (!problems.isEmpty()) {
             return problemPage(model, HttpStatus.BAD_REQUEST, problems);
         }
+        // keep the settings in the form if the page is shown again
+        model.addAttribute("method", method);
+        model.addAttribute("showAll", showAll);
+        model.addAttribute("includeGeneral", includeGeneral);
         // reset in case user starts second analysis
         sessionData.setRankMaxo(null);
         PhenopacketData sample = sessionData.getPpkt();
@@ -89,6 +104,15 @@ public class MaxodiffController {
             return "maxodiff";
         }
         model.addAttribute("sample", sample);
+        if (method == ScoringMethod.RANK_CHANGE) {
+            if (outputJson) {
+                return problemPage(model, HttpStatus.BAD_REQUEST, List.of(new UserFacingProblem(
+                        "Raw data is not yet available for this method",
+                        "The mean rank change can only be shown as a results page so far.",
+                        "Choose the results page, or choose the maxodiff method.")));
+            }
+            return rankChangeResults(sample, nDiseases, showAll, includeGeneral, model);
+        }
         Map<TermPair, Double> icMicaDict = this.mdContext.resources().icMicaData().icMicaDict();
         if (icMicaDict.isEmpty()) {
             throw new Exception("Phenomizer necessary MICA information content is empty. Run Download command to download the necessary term-pair-similarity file.");
@@ -166,10 +190,7 @@ public class MaxodiffController {
             try (AnalysisGate.Ticket ignored = analysisGate.enter()) {
                 resultsList = runner.analyzeSample(sample);
             } catch (ServerBusyException busy) {
-                return problemPage(model, HttpStatus.SERVICE_UNAVAILABLE, List.of(new UserFacingProblem(
-                        "The server is busy",
-                        "Other analyses are using all of the available capacity, and none became free in time.",
-                        "Please wait a few minutes and run the analysis again.")));
+                return busyPage(model);
             }
 
             int zeroIdx = resultsList.stream()
@@ -199,6 +220,28 @@ public class MaxodiffController {
         }
         // Spring finds maxodiff.html, injects the data, and sends page to the user's browser.
         return "maxodiff";
+    }
+
+
+    private Object rankChangeResults(PhenopacketData sample, int nDiseases, boolean showAll,
+                                    boolean includeGeneral, Model model) {
+        try (AnalysisGate.Ticket ignored = analysisGate.enter()) {
+            List<DiagnosticTestScorer.ScoredTest> tests = testProposer.score(sample, nDiseases);
+            RankChangeReport report = RankChangeReport.create(mdContext, new PhenomizerDDxEngine(mdContext),
+                    nDiseases, sample, tests, showAll, includeGeneral);
+            return ResponseEntity.ok()
+                    .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
+                    .body(TleafResults.writeRankChangeHtml(report));
+        } catch (ServerBusyException busy) {
+            return busyPage(model);
+        }
+    }
+
+    private ModelAndView busyPage(Model model) {
+        return problemPage(model, HttpStatus.SERVICE_UNAVAILABLE, List.of(new UserFacingProblem(
+                "The server is busy",
+                "Other analyses are using all of the available capacity, and none became free in time.",
+                "Please wait a few minutes and run the analysis again.")));
     }
 
     /**
@@ -231,6 +274,7 @@ public class MaxodiffController {
     public PhenopacketData updateSample(String sampleId,
                                         List<TermId> observedHpoTermIds,
                                         List<TermId> excludedHpoTermIds,
+                                        List<TermId> performedProcedures,
                                         Model model) {
 
         model.addAttribute("sampleId", sampleId);
@@ -244,7 +288,7 @@ public class MaxodiffController {
                 observedSampleTerms.add(new SimpleTerm(tid, biometadataService.hpoLabel(tid).orElse("n/a"))));
         excludedHpoTermIds.forEach(tid ->
                 excludedSampleTerms.add(new SimpleTerm(tid, biometadataService.hpoLabel(tid).orElse("n/a"))));
-        return new PhenopacketData(sampleId, observedSampleTerms, excludedSampleTerms, List.of(), List.of(), false);
+        return new PhenopacketData(sampleId, observedSampleTerms, excludedSampleTerms, List.of(), performedProcedures, false);
     }
 
     /**
@@ -267,11 +311,13 @@ public class MaxodiffController {
             String sampleId = "";
             List<TermId> observedHpoTermIds = new ArrayList<>();
             List<TermId> excludedHpoTermIds = new ArrayList<>();
+            List<TermId> performedProcedures = new ArrayList<>();
             if (phenopacketPath != null) {
                 PhenopacketData phenopacketData = PhenopacketData.readPhenopacketData(phenopacketPath);
                 sampleId = phenopacketData.sampleId();
                 observedHpoTermIds = phenopacketData.observedHpoTermIds().toList();//.map(Object::toString).collect(Collectors.joining(","));
                 excludedHpoTermIds = phenopacketData.excludedHpoTermIds().toList();//.map(Object::toString).collect(Collectors.joining(","));
+                performedProcedures = phenopacketData.maxoProcedureIds();
             }
 
             String phenopacketName = file.getOriginalFilename();
@@ -281,7 +327,10 @@ public class MaxodiffController {
             result.put("observedHpoTermIds", observedHpoTermIds);
             result.put("excludedHpoTermIds", excludedHpoTermIds);
 
-            PhenopacketData ppktSample = updateSample(sampleId, observedHpoTermIds, excludedHpoTermIds, model);
+
+            PhenopacketData ppktSample = updateSample(sampleId, observedHpoTermIds, excludedHpoTermIds,
+        performedProcedures, model);
+
             this.sessionData.setPpkt(ppktSample);
             model.addAttribute("sample", ppktSample);
 
@@ -378,8 +427,8 @@ public class MaxodiffController {
     }
 
     @PostMapping(
-        value = "/api/modality", 
-        consumes = MediaType.APPLICATION_JSON_VALUE, 
+        value = "/api/modality",
+        consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.APPLICATION_JSON_VALUE
     )
     public ResponseEntity<?> analyzeBestModalityJson(
@@ -413,15 +462,15 @@ public class MaxodiffController {
         if (icMicaDict.isEmpty()) {
             throw new IllegalStateException("Phenomizer resource MICA information content is empty.");
         }
-        
+
         DDxEngine phenomizer = new PhenomizerDDxEngine(mdContext.resources().hpoDiseases(), icMicaDict);
         List<DifferentialDiagnosis> differentialDiagnoses = phenomizer.run(ppktData);
 
         // 2. Maxodiff Refiner Engine (Using updated parameters from RequestParams)
         MdContext mdContextNewParams = mdContext.updateContext(nRepetitions, nDiseases);
         DiffDiagRefiner customRefiner = new DiffDiagRefinerImpl(mdContextNewParams);
-        TermId targetId = TermId.of(targetDiseaseId); 
-        
+        TermId targetId = TermId.of(targetDiseaseId);
+
         // 3. Process RankMaxo and Refinement Math Pipelines
         List<DifferentialDiagnosis> orderedDiagnoses = customRefiner.getOrderedDiagnoses(differentialDiagnoses);
         List<HpoDisease> diseases = customRefiner.getDiseases(orderedDiagnoses);

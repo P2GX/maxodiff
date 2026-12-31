@@ -5,6 +5,7 @@ import org.monarchinitiative.phenol.ontology.data.TermId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Estimates the probability that a test was already performed, from the findings in the patient's record that the
@@ -73,7 +74,7 @@ public final class PerformedTestEstimator {
     public static ToDoubleFunction<TermId> sharedAmongTests(
             double qSingle, Collection<? extends Set<TermId>> tests,
             Function<TermId, ? extends Iterable<TermId>> ancestors) {
-        Map<TermId, Double> cache = new HashMap<>();
+        Map<TermId, Double> cache = new ConcurrentHashMap<>();
         return term -> cache.computeIfAbsent(term, t -> {
             long n = tests.stream().filter(test -> detects(test, t, ancestors)).count();
             return 1 - (1 - qSingle) / Math.max(1, n);

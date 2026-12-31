@@ -5,6 +5,7 @@ import org.p2gx.maxodiff.cli.util.TestTable;
 import org.p2gx.maxodiff.core.analysis.DiagnosticTestScorer;
 import org.p2gx.maxodiff.core.analysis.MaxoHpoTermIdMaps;
 import org.p2gx.maxodiff.core.analysis.RankChangeScorer;
+import org.p2gx.maxodiff.core.analysis.ScoringMethod;
 import org.p2gx.maxodiff.core.analysis.TestProposer;
 import org.p2gx.maxodiff.core.diffdg.DDxEngine;
 import org.p2gx.maxodiff.core.io.MdContext;
@@ -29,14 +30,11 @@ public class AnalyzeCommand extends DDxCommand {
     /** Tests shown on the screen; the file has all of them. */
     private static final int SHOWN = 10;
 
-    enum Method {
-        RANK_CHANGE,
-        MAXODIFF
-    }
+
 
     @CommandLine.Option(names = "--method",
             description = "How tests are scored: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
-    private Method method = Method.RANK_CHANGE;
+    private ScoringMethod method = ScoringMethod.RANK_CHANGE;
 
     @CommandLine.Option(names = "--show-all",
             description = "RANK_CHANGE: also propose tests that were probably performed already.")
@@ -48,7 +46,7 @@ public class AnalyzeCommand extends DDxCommand {
 
     @Override
     public Integer execute() throws Exception {
-        if (method == Method.MAXODIFF) {
+        if (method == ScoringMethod.MAXODIFF) {
             return super.execute();
         }
         if (!Files.exists(phenopacketPath)) {
