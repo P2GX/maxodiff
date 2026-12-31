@@ -2,8 +2,18 @@ package org.p2gx.maxodiff.html.results.rankchange;
 
 import org.monarchinitiative.phenol.ontology.data.TermId;
 import org.p2gx.maxodiff.core.analysis.DiagnosticTestScorer.ScoredTest;
+import org.p2gx.maxodiff.core.analysis.MaxoHpoTermIdMaps;
+import org.p2gx.maxodiff.core.analysis.RankChangeScorer;
 import org.p2gx.maxodiff.core.analysis.SimpleTerm;
+import org.p2gx.maxodiff.core.diffdg.DDxEngine;
+import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.model.PhenopacketData;
+import org.p2gx.maxodiff.html.results.rankchange.RankChangeReport.Disease;
+import org.p2gx.maxodiff.html.results.rankchange.RankChangeReport.Finding;
+import org.p2gx.maxodiff.core.analysis.MaxoHpoTermIdMaps;
+import org.p2gx.maxodiff.core.analysis.RankChangeScorer;
+import org.p2gx.maxodiff.core.diffdg.DDxEngine;
+import org.p2gx.maxodiff.core.io.MdContext;
 
 import java.util.*;
 import java.util.function.Function;
@@ -146,5 +156,26 @@ public record RankChangeReport(String sampleId, List<SimpleTerm> observed, List<
 
     private static String format(String pattern, Object... values) {
         return String.format(Locale.ROOT, pattern, values);
+    }
+
+    /**
+     * Collects the names and disease data for the report.
+     *
+     * @param nDiseases the number of diseases that was used to score the tests
+     * @param scored    all tests, the highest mean rank change first
+     */
+    public static RankChangeReport create(MdContext context, DDxEngine engine, int nDiseases,
+                                        PhenopacketData sample, List<ScoredTest> scored,
+                                        boolean showAll, boolean includeGeneral) {
+        List<Disease> diseases = engine.run(sample).stream()   // best first
+                .limit(nDiseases)
+                .map(d -> context.resources().hpoDiseases().diseaseById(d.diseaseId()).orElseThrow())
+                .map(d -> new Disease(d.diseaseName(), RankChangeScorer.frequencies(d)))
+                .toList();
+        return of(sample, scored,
+                MaxoHpoTermIdMaps.getMaxoToHpoTermIdMap(context.resources().maxoAnnotsMap()),
+                diseases, showAll, includeGeneral,
+                id -> context.biometadataService().maxoLabel(id.getValue()).orElse("unknown"),
+                id -> context.biometadataService().hpoLabel(id).orElse(id.getValue()));
     }
 }

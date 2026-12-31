@@ -14,8 +14,34 @@ import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 
 /**
- * Scores the diagnostic tests for patients. Make one object per run, which loads what all patients share, then call
- * {@link #score} once for each patient.
+ * Proposes diagnostic tests for a patient: which test is expected to reorder the differential diagnosis the most?
+ * <p>
+ * The constructor prepares what does not depend on the patient, such as the list of tests and the findings that
+ * each test can detect. {@link #score} then does the following for the patient that it is given:
+ * <ol>
+ * <li><b>Rank the diseases.</b> Phenomizer ranks the diseases by the patient's observed findings, and the
+ * {@code nDiseases} most likely ones are kept as candidates.</li>
+  * <li><b>Collect the tests.</b> All MAxO tests with annotations, except those that the phenopacket lists as
+ * performed. Prenatal tests and very broad terms were already removed when the data were loaded (see
+ * {@link PrenatalTestFilter} and {@link org.p2gx.maxodiff.core.model.GeneralMaxoTerms}).</li>
+  * <li><b>Simulate each test</b> {@code draws} times. Only the findings that the test can detect, that some
+ * candidate disease has, and that are neither observed nor excluded in the patient are considered. Each draw has
+ * two random steps:
+ *     <ol type="a">
+ *     <li>Draw the "true" disease from the candidates, with probability proportional to 1/rank.</li>
+ *     <li>Draw what the test finds: each finding is found, independently of the others, with its HPOA frequency
+ *     in the true disease.</li>
+ *     </ol>
+ * The findings that were found are added to the patient's observed findings, the candidates are ranked again, and
+ * the number of places that each disease moved is noted. A finding that was not found changes nothing.
+ * The <i>mean rank change</i> is the number of places moved, averaged over the diseases and the draws. It says how
+ * much the test is expected to reorder the list, not whether the correct diagnosis moves up.
+ * The random numbers start from a fixed seed, so the same input gives the same result.</li>
+ * <li><b>Estimate whether the test was performed already</b> from the observed and excluded findings that it can
+ * detect (see {@link PerformedTestEstimator}).</li>
+ * <li><b>Sort</b> the tests by mean rank change, highest first. General tests (see {@link GeneralTestFilter}) and
+ * tests that were probably performed are marked, not removed; the caller decides whether to show them.</li>
+ * </ol>
  */
 public final class TestProposer {
 
@@ -52,6 +78,11 @@ public final class TestProposer {
 
     /** @return the tests, the highest mean rank change first; tests recorded as performed are left out */
     public List<DiagnosticTestScorer.ScoredTest> score(PhenopacketData sample) {
+        return score(sample, nDiseases);
+    }
+
+        /** Like {@link #score(PhenopacketData)}, but comparing the given number of most likely diseases. */
+public List<DiagnosticTestScorer.ScoredTest> score(PhenopacketData sample, int nDiseases) {
         RankChangeScorer rankChange =
                 RankChangeScorer.forPatient(sample, engine, hpoDiseases, nDiseases, draws, SEED);
 

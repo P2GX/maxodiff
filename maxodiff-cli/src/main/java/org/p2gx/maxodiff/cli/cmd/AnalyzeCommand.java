@@ -90,7 +90,9 @@ public class AnalyzeCommand extends DDxCommand {
         Files.write(path, lines);
 
         Path htmlPath = IoUtil.resolveOutputFile(name, outputDir, "html");
-        Files.writeString(htmlPath, TleafResults.writeRankChangeHtml(report(context, engine, sample, tests)));
+        RankChangeReport report = RankChangeReport.create(
+        context, engine, nDiseases, sample, tests, showAll, includeGeneral);
+        Files.writeString(htmlPath, TleafResults.writeRankChangeHtml(report));
         LOGGER.info("Wrote HTML file to {}", htmlPath);
 
         lines.stream().limit(SHOWN + 1)
