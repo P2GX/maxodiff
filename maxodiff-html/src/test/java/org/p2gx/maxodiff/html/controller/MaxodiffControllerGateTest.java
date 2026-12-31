@@ -8,6 +8,8 @@ import org.phenopackets.schema.v2.Phenopacket;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 
+import org.p2gx.maxodiff.core.analysis.ScoringMethod;
+
 import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -28,7 +30,8 @@ class MaxodiffControllerGateTest {
         AnalysisGate gate = new AnalysisGate(1, Duration.ZERO);
         gate.enter();                                   // the only slot stays taken
 
-        assertThrows(ServerBusyException.class, () -> controllerWith(gate).analyzeJson(PPKT, 20, 80));
+        assertThrows(ServerBusyException.class,
+        () -> controllerWith(gate).analyzeJson(PPKT, 20, 80, ScoringMethod.MAXODIFF, false, false));
     }
 
     @Test
@@ -45,7 +48,8 @@ class MaxodiffControllerGateTest {
         AnalysisGate gate = new AnalysisGate(1, Duration.ZERO);
 
         // there is no context, so the analysis fails once it has the slot
-        assertThrows(Exception.class, () -> controllerWith(gate).analyzeJson(PPKT, 20, 80));
+        assertThrows(Exception.class,
+        () -> controllerWith(gate).analyzeJson(PPKT, 20, 80, ScoringMethod.MAXODIFF, false, false));
 
         assertDoesNotThrow(gate::enter);                // the slot is free again
     }
@@ -55,7 +59,8 @@ class MaxodiffControllerGateTest {
         AnalysisGate gate = new AnalysisGate(1, Duration.ZERO);
         gate.enter();                                   // no slot is free
 
-        ResponseEntity<?> response = controllerWith(gate).analyzeJson(PPKT, 5000, 80);
+        ResponseEntity<?> response =
+        controllerWith(gate).analyzeJson(PPKT, 5000, 80, ScoringMethod.MAXODIFF, false, false);
 
         assertEquals(400, response.getStatusCode().value());
         assertInstanceOf(ApiProblems.class, response.getBody());
@@ -64,7 +69,7 @@ class MaxodiffControllerGateTest {
     @Test
     void aPhenopacketWithoutIdGetsA400() throws Exception {
         ResponseEntity<?> response = controllerWith(new AnalysisGate(1, Duration.ZERO))
-                .analyzeJson(Phenopacket.getDefaultInstance(), 20, 80);
+                .analyzeJson(Phenopacket.getDefaultInstance(), 20, 80, ScoringMethod.MAXODIFF, false, false);
 
         assertEquals(400, response.getStatusCode().value());
     }

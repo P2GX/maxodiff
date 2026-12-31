@@ -358,15 +358,34 @@ public class MaxodiffController {
     public ResponseEntity<?> analyzeJson(
             @RequestBody Phenopacket payload,
             @RequestParam(value = "nDiseases", defaultValue = "20") Integer nDiseases,
-            @RequestParam(value = "nRepetitions", defaultValue = "80") Integer nRepetitions) throws Exception {
+             @RequestParam(value = "nRepetitions", defaultValue = "80") Integer nRepetitions,
+            // the default stays MAXODIFF, so that programs that use the API get the same answer as before
+            @RequestParam(value = "method", defaultValue = "MAXODIFF") ScoringMethod method,
+            @RequestParam(value = "showAll", defaultValue = "false") boolean showAll,
+            @RequestParam(value = "includeGeneral", defaultValue = "false") boolean includeGeneral)
+            throws Exception {
         List<UserFacingProblem> problems = new ArrayList<>(AnalysisLimits.checkPhenopacket(payload));
         problems.addAll(AnalysisLimits.check(nDiseases, nRepetitions));
         if (!problems.isEmpty()) {
             return badRequest(problems);
         }
         try (AnalysisGate.Ticket ignored = analysisGate.enter()) {
+            if (method == ScoringMethod.RANK_CHANGE) {
+                return ResponseEntity.ok(analyzeRankChange(payload, nDiseases, showAll, includeGeneral));
+            }
             return ResponseEntity.ok(analyze(payload, nDiseases, nRepetitions));
         }
+    }
+
+    private RankChangeMetadata analyzeRankChange(Phenopacket payload, int nDiseases, boolean showAll,
+                                             boolean includeGeneral) {
+        PhenopacketData sample = PhenopacketData.fromPpkt(payload);
+        List<DiagnosticTestScorer.ScoredTest> tests = testProposer.score(sample, nDiseases);
+        List<SimpleTerm> diseases = new PhenomizerDDxEngine(mdContext).run(sample).stream()   // best first
+                .limit(nDiseases)
+                .map(d -> new SimpleTerm(d.diseaseId(), ""))
+                .toList();
+        return RankChangeMetadata.of(sample, nDiseases, diseases, tests, showAll, includeGeneral);
     }
 
     private static ResponseEntity<ApiProblems> badRequest(List<UserFacingProblem> problems) {

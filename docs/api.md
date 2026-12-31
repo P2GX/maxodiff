@@ -5,9 +5,9 @@ Other programs can use maxodiff over HTTP. The server accepts a
 as JSON. This is the interface that SAMS uses.
 
 !!! note
-    The API returns the [maxodiff score](understanding.md). The web page and the
-    command line use the [mean rank change](rank_change.md) by default, which the
-    API does not offer yet.
+    By default, `/api/analyze` returns the [maxodiff score](understanding.md).
+    Add `?method=RANK_CHANGE` to get the [mean rank change](rank_change.md),
+    which the web page and the command line use by default.
 
 !!! info "Pilot phase"
     The JSON format is in a pilot stage. We are actively seeking feedback to
@@ -110,6 +110,39 @@ Abridged example (shortened with `...`, so it is not valid JSON):
   response, 186 of 312 procedures have a score of 0. They cannot change the
   ranking. Skip them in your program.
 - **The response can be large** (about 0.5 MB in the example).
+
+## Mean rank change
+
+```bash
+curl -X POST "http://localhost:8080/api/analyze?method=RANK_CHANGE" \
+  -H "Content-Type: application/json" \
+  -d @docs/examples/example-phenopacket.json
+```
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `method` | `MAXODIFF` | `RANK_CHANGE` or `MAXODIFF`, in capital letters |
+| `nDiseases` | `20` | Number of candidate diseases, 20 to 40 |
+| `showAll` | `false` | Also send tests that were probably performed already |
+| `includeGeneral` | `false` | Also send general tests |
+
+The response has the fields `ppktId`, `method`, `nDiseases`, `observedHpoTerms`,
+`excludedHpoTerms`, `diseases` (the candidates, most likely first) and
+`resultList`, sorted by `meanRankChange`, highest first:
+
+```json
+{
+  "maxoTerm": { "tid": "MAXO:0035006" },
+  "meanRankChange": 2.59,
+  "meanFindings": 2.04,
+  "performedProbability": 0.0,
+  "probablyPerformed": false,
+  "general": false,
+  "supportingFindings": []
+}
+```
+
+Tests that are not expected to change the ranking are not sent.
 
 ## Best procedures for one disease
 
