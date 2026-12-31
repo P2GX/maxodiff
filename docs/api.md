@@ -4,9 +4,14 @@ Other programs can use maxodiff over HTTP. The server accepts a
 [phenopacket](background.md#ga4gh-phenopackets) as JSON and returns the results
 as JSON. This is the interface that SAMS uses.
 
+!!! note
+    The API returns the [maxodiff score](understanding.md). The web page and the
+    command line use the [mean rank change](rank_change.md) by default, which the
+    API does not offer yet.
+
 !!! info "Pilot phase"
-The JSON format is in a pilot stage. We are actively seeking feedback to
-refine the data structure.
+    The JSON format is in a pilot stage. We are actively seeking feedback to
+    refine the data structure.
 
 Start the [server](setup-server.md) first. The examples assume that it runs on
 `localhost:8080`.

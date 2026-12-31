@@ -12,8 +12,8 @@
 
 The process of differential diagnosis aims to identify the cause of a condition
 by evaluating the patient's history, physical examination findings, and in many cases
-laboratory data or imaging. The result  of this process can be conceptualized 
-as a ranked list of  candidate diagnoses. The goal is to find the correct diagnosis 
+laboratory data or imaging. The result  of this process can be conceptualized
+as a ranked list of  candidate diagnoses. The goal is to find the correct diagnosis
 so that clinical management can be planned optimally.
 
 Every further test or examination can change this list: a new finding makes some
@@ -49,7 +49,30 @@ Finding corneal crystals would make these diseases rank higher in the
 differential and lower the rank of diseases that are not characterized by
 corneal crystals.
 
+
 ## How does maxodiff work?
+
+For a given patient, maxodiff proceeds as follows:
+
+1. **Initial ranking.** The Phenomizer algorithm ranks diseases by the patient's
+   observed HPO terms. The top-ranked diseases are the candidates.
+2. **Candidate procedures.** For every MAxO procedure, maxodiff collects the HPO
+   terms that the procedure can reveal and that are not already recorded as
+   observed or excluded.
+3. **Simulation.** We do not know the true disease or what a procedure will find.
+   maxodiff therefore assumes one of the candidates to be the true disease, more
+   often a highly ranked one, and draws the findings according to their
+   frequencies in that disease.
+4. **Re-ranking.** The findings are added to the patient's description and the
+   candidates are ranked again.
+5. **Scoring.** Steps 3 and 4 are repeated many times. The score of a procedure
+   is the average number of places that a disease moves.
+
+See [How tests are scored](rank_change.md) for the details, and
+[The maxodiff score](understanding.md) for the older alternative.
+
+
+## How does the permutation-based maxodiff work? (POSSIBLY DELETE)
 
 For a given patient, maxodiff proceeds as follows:
 

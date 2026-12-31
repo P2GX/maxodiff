@@ -36,7 +36,8 @@ nav:
 - Background: 'background.md'
 - Setup: 'setup.md'
 - Algorithms:
-  - Understanding maxodiff: 'understanding.md'
+  - Mean rank change score: 'rank_change.md'
+  - Maxodiff score: 'understanding.md'
   - Comparing test scores: 'comparing_scores.md'
 - SAMS: 'sams.md'
 - Server setup: 'setup-server.md'

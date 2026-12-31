@@ -1,7 +1,11 @@
-# Understanding the results
+# The maxodiff score
 
-maxodiff produces the same results page whether you start it from SAMS, from
-the web server, or from the command line. This page explains how to read it.
+The maxodiff score is the older of the two ways to score tests. By default,
+tests are scored by the [mean rank change](rank_change.md). To use the maxodiff
+score instead, choose **maxodiff** on the web page, or add `--method maxodiff`
+on the command line. SAMS and the [JSON API](api.md) use this score.
+
+This page explains how to read the results page of the maxodiff score.
 
 ## The idea in one paragraph
 
@@ -12,6 +16,18 @@ much the list would change. **Procedures that are expected to change the list
 more are ranked higher**, because they are more likely to help you tell the
 candidates apart. See [Background](background.md#how-does-maxodiff-work) for
 the method.
+
+## How it differs from the mean rank change
+
+| | Mean rank change | maxodiff score |
+|---|---|---|
+| Which findings are simulated | each finding, with its frequency in the drawn disease | findings drawn more often if they are annotated to highly ranked diseases |
+| How a move is counted | every place counts the same | a place counts more near the top of the list |
+| General tests | not proposed by default | included |
+| Probably performed tests | not proposed by default | included |
+
+Both leave out prenatal tests and the procedures that the phenopacket lists as
+performed.
 
 ## Page overview
 
@@ -41,9 +57,9 @@ more than the same move further down. Moving from rank 1 to rank 3 counts as
 2, moving from rank 10 to rank 12 counts as 0.2.
 
 !!! note
-The ΔScore has no direction. It measures how much the list changes, not
-whether it gets better or worse. The direction for each disease is shown by
-the bars described below.
+    The ΔScore has no direction. It measures how much the list changes, not
+    whether it gets better or worse. The direction for each disease is shown by
+    the bars described below.
 
 The ΔScore is a relative measure for ordering procedures for **one patient**.
 Do not compare ΔScore values between different patients or between runs with
@@ -76,9 +92,9 @@ differential diagnosis (the initial rank is shown before the disease name).
   Hover over a bar to see the exact change, for example "Decline by 2.0".
 
 !!! tip "What to look for"
-A good procedure moves some candidate diseases clearly up and others
-clearly down. If all bars are short, the procedure is not expected to help
-distinguish between the candidates.
+    A good procedure moves some candidate diseases clearly up and others
+    clearly down. If all bars are short, the procedure is not expected to help
+    distinguish between the candidates.
 
 ### Which findings could the procedure reveal?
 

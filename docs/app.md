@@ -5,8 +5,8 @@ to a file. Use it for batch analyses, scripting, or if you do not want to run a
 server.
 
 !!! note "Before you start"
-You need Java 21 or newer, the maxodiff JAR file, and the downloaded data
-files. See [Installation](setup.md).
+    You need Java 21 or newer, the maxodiff JAR file, and the downloaded data
+    files. See [Installation](setup.md).
 
 All examples assume that you run them from the folder that contains the JAR
 file and the `data` folder.
@@ -25,6 +25,8 @@ java -jar maxodiff-cli.jar
 | `analyze` | `A` | Analyze one phenopacket (the main command) |
 | `modality` | `M` | Find the best diagnostic procedures for one named target disease |
 | `precompute-resnik` | | Recompute the term similarity file from the downloaded data |
+| `compare-scores` | | [Compare the two scores](comparing_scores.md) (for developers) |
+| `masking` | | Validate proposed tests by hiding findings (for developers) |
 | `benchmarking` | `BX` | Evaluate maxodiff on many phenopackets (for developers) |
 
 Add `-h` to any command for its full list of options, for example
@@ -55,65 +57,78 @@ command again with `-w`.
 java -jar maxodiff-cli.jar analyze -p patient.json
 ```
 
-This runs the analysis with default settings and writes an HTML file in the
-current folder. A progress bar shows how far the analysis is.
+This scores the tests by their [mean rank change](rank_change.md), shows the
+best ten on the screen and writes two files.
 
 ### Options
 
 | Option | Default | Meaning |
 |---|---|---|
 | `-p`, `--phenopacket` | (required) | Path to the phenopacket JSON file |
-| `-n`, `--nDiseases` | `20` | Number of top-ranked diseases that are analyzed |
-| `-nr`, `--nRepetitions` | `80` | Number of simulations per procedure. More repetitions give more stable results and take longer. |
+| `--method` | `rank_change` | How tests are scored: `rank_change` or `maxodiff` |
+| `-n`, `--nDiseases` | `20` | Number of candidate diseases |
+| `-m`, `--maxoData` | `data` | Folder with the downloaded data files |
+| `-f`, `--outFilename` | | Name of the output files, without suffix |
+| `-O`, `--outputDirectory` | current folder | Folder for the output files |
+| `-v` | | More log output; repeat for more detail (`-vv`) |
+
+Only for `rank_change`:
+
+| Option | Meaning |
+|---|---|
+| `--show-all` | Also propose tests that were probably performed already |
+| `--include-general` | Also propose general tests, such as specialist evaluations |
+
+Only for `maxodiff`:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `-nr`, `--nRepetitions` | `80` | Number of simulations per procedure |
 | `-t`, `--nThreads` | smaller of 4 and the number of CPU cores | Number of threads |
 | `-j`, `--json` | off | Write JSON instead of HTML |
-| `-m`, `--maxoData` | `data` | Folder with the downloaded data files |
-| `-f`, `--outFilename` | | Name of the output file (the suffix `.html` or `.json` is added if missing) |
-| `-O`, `--outputDirectory` | current folder | Folder for the output file |
-| `-v` | | More log output; repeat for more detail (`-vv`) |
 
 ### Examples
 
-Use 40 diseases and 100 repetitions:
+Also show general tests, and write the files to the folder `results`:
 
 ```bash
-java -jar maxodiff-cli.jar analyze -p patient.json -n 40 -nr 100
+java -jar maxodiff-cli.jar analyze -p patient.json --include-general -O results
 ```
 
-Write JSON:
+Use the [maxodiff score](understanding.md) with 40 diseases and 100
+repetitions:
 
 ```bash
-java -jar maxodiff-cli.jar analyze -p patient.json -j
+java -jar maxodiff-cli.jar analyze -p patient.json --method maxodiff -n 40 -nr 100
 ```
 
-Choose the name and the folder of the output file:
+Write the maxodiff results as JSON:
 
 ```bash
-java -jar maxodiff-cli.jar analyze -p patient.json -O results -f patient1
+java -jar maxodiff-cli.jar analyze -p patient.json --method maxodiff -j
 ```
-
-This writes `results/patient1.html`.
 
 ### Output
 
-Without `-f`, the file is written to the current folder and named after the
-sample id of the phenopacket:
+With `rank_change`, the files are named after the sample id of the phenopacket:
 
-```text
-<sample id>_<nDiseases>_<nRepetitions>_maxodiff_results.html
-```
+| File | Content |
+|---|---|
+| `<sample id>_rank_change.html` | The report; see [Reading the report](rank_change.md#reading-the-report) |
+| `<sample id>_rank_change.tsv` | One row per proposed test |
 
-The HTML file is self-contained. You can open it in a browser without internet
-access and send it to colleagues. [Reading the results](understanding.md)
-explains the page. The JSON file contains all procedures with a score greater
-than zero, with the full details.
+With `maxodiff`, the file is
+`<sample id>_<nDiseases>_<nRepetitions>_maxodiff_results.html`, or `.json` with
+`-j`. See [The maxodiff score](understanding.md).
+
+The HTML files are self-contained. You can open them in a browser and send them
+to colleagues.
 
 ### Running time
 
-The running time grows with the number of repetitions and diseases and falls
-with more threads. With the defaults, an analysis takes about a minute on a
-laptop. Do not set the number of threads higher than the number of CPU cores of
-your machine.
+Loading the data takes a few seconds. After that, the mean rank change takes a
+few seconds. The maxodiff score takes minutes, depending on the number of
+repetitions, diseases and threads.
 
 ## Best procedures for a target disease
 
