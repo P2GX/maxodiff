@@ -7,6 +7,7 @@ import org.p2gx.maxodiff.core.analysis.RankedMaxoResult;
 import org.p2gx.maxodiff.html.results.maxoDisease.MdDiseaseHTML;
 import org.p2gx.maxodiff.html.results.maxoDisease.MdMatrix;
 import org.p2gx.maxodiff.html.results.maxoHpo.MdHtmlResult;
+import org.p2gx.maxodiff.html.results.rankchange.RankChangeReport;
 import org.p2gx.maxodiff.html.results.summary.MdSummaryRow;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -95,6 +96,13 @@ public class TleafResults {
 
         return templateEngine.process("mdResults", context);
     }
+    /** @return the HTML report on the mean rank change */
+    public static String writeRankChangeHtml(RankChangeReport report) {
+        Context context = new Context(Locale.ENGLISH);
+        context.setVariable("report", report);
+        return templateEngine().process("rankChange", context);
+    }
+
     /**
      * @return Spring thymeleaf template engine
      */

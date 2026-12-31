@@ -18,6 +18,11 @@ run as an HTML server, or can be accessed from
 
 
 
+!!! warning "Not for prenatal use"
+    maxodiff is intended for patients who have been born. Do not use it for a fetus: apart from prenatal
+    sonography, echocardiography, MRI and a few other procedures, the tests that it proposes cannot be done before
+    birth. Tests that can only be done before or at birth are removed when the data are loaded.
+
 ## Inputs and Outputs
 
 | Input                                                                                                      | Output                                                                                    |

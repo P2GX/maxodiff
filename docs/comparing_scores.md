@@ -71,6 +71,13 @@ too.
 
 Tests that the phenopacket lists as performed are not scored at all.
 
+### No prenatal use
+
+maxodiff is not intended for prenatal use. The annotations of tests that can only be done before or at birth are
+removed when the data are loaded, so that neither score ever proposes them: prenatal examination, fetal
+procedure, fetal ultrasonography, prenatal renal ultrasonography, fetal MRI, diagnostic procedures of amniotic
+fluid, umbilical blood sampling and cord blood gas analysis, each with its subterms (read from `maxo.json`).
+
 ## Running the command
 
 Build the program and set up a data directory as described in [Benchmarking](benchmarking.md). Then, for one

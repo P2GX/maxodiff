@@ -10,6 +10,7 @@ import org.monarchinitiative.phenol.io.MinimalOntologyLoader;
 import org.monarchinitiative.phenol.ontology.data.TermId;
 import org.p2gx.maxodiff.core.analysis.HpoFrequencies;
 import org.p2gx.maxodiff.core.analysis.HpoFrequency;
+import org.p2gx.maxodiff.core.analysis.PrenatalTestFilter;
 import org.p2gx.maxodiff.core.analysis.SimpleTerm;
 import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.io.MdParams;
@@ -75,6 +76,11 @@ public class MdContextBuilder {
         generalMaxoTermsMap.forEach((key, value) -> generalMaxoTerms.add(new SimpleTerm(TermId.of(key), value)));
         for (Set<SimpleTerm> mterms : maxoAnnotsMap.values()) {
             mterms.removeAll(generalMaxoTerms);
+        }
+        // maxodiff is not intended for prenatal use
+        PrenatalTestFilter prenatal = PrenatalTestFilter.fromMaxoJson(dataDir.resolve("maxo.json"));
+        for (Set<SimpleTerm> mterms : maxoAnnotsMap.values()) {
+            mterms.removeIf(term -> prenatal.isPrenatal(term.tid()));
         }
 
         return maxoAnnotsMap;

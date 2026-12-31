@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|maxodiff: ${report.sampleId}|">maxodiff results</title>
+    <style>
+        body { font-family: Arial, Helvetica, sans-serif; color: #0b0b0b; margin: 0 auto; max-width: 1100px; padding: 1.5em; }
+        h2 { font-size: 1.25em; color: #003366; margin: 0 0 0.5em; }
+        p { line-height: 1.5; }
+        .box { border: 1px solid #ccc; border-left: 6px solid #007acc; border-radius: 8px; background: #fefefe;
+               box-shadow: 0 2px 4px rgba(0,0,0,0.05); padding: 1em 1.4em; margin: 1.5em 0; overflow-x: auto; }
+        table { border-collapse: collapse; font-size: 0.9em; }
+        th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid #e8ecf0; vertical-align: top; }
+        td.num, th.num { text-align: right; white-space: nowrap; }
+        .id { color: #777; font-size: 0.85em; margin-left: 0.4em; }
+        a { color: #007acc; text-decoration: none; }
+        a:hover, a:focus { text-decoration: underline; }
+        .bar { display: inline-block; width: 120px; height: 0.7em; margin-right: 0.5em; }
+        .bar span { display: block; height: 100%; background: #2a78d6; border-radius: 0 3px 3px 0; }
+        td.change { white-space: nowrap; }
+        summary { cursor: pointer; color: #007acc; margin-top: 0.8em; }
+        .recorded { color: #555; font-size: 0.9em; max-width: 36ch; }
+        .note { color: #555; font-size: 0.85em; }
+        table.heat th, table.heat td { border: 1px solid #dfe5ec; }
+        table.heat thead th { vertical-align: bottom; font-weight: normal; text-align: center; }
+        table.heat thead th a { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap;
+                                max-height: 16em; overflow: hidden; text-overflow: ellipsis; }
+        table.heat td.f { text-align: center; min-width: 34px; padding: 5px 3px; font-size: 0.85em; }
+        table.heat th.d { font-weight: normal; max-width: 36ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .term { display: inline-block; margin: 0 0.3em 0.35em 0; padding: 0.1em 0.65em; border: 1px solid;
+                border-radius: 1em; font-size: 0.88em; line-height: 1.5; }
+        .term.observed { background: rgba(40,167,69,0.07); border-color: rgba(40,167,69,0.35); color: #155724; }
+        .term.excluded { background: rgba(220,53,69,0.06); border-color: rgba(220,53,69,0.3); color: #721c24; }
+    </style>
+</head>
+<body>
+<h1 th:text="${report.sampleId}">patient</h1>
+
+<section class="box" aria-label="Patient summary">
+    <p><b>Observed:</b>
+        <a class="term observed" th:each="t : ${report.observed}" target="_blank"
+           th:href="|https://hpo.jax.org/browse/term/${t.tid.value}|" th:title="${t.tid.value}" th:text="${t.label}">term</a>
+        <span class="note" th:if="${report.observed.isEmpty()}">none</span></p>
+    <p><b>Excluded:</b>
+        <a class="term excluded" th:each="t : ${report.excluded}" target="_blank"
+           th:href="|https://hpo.jax.org/browse/term/${t.tid.value}|" th:title="${t.tid.value}" th:text="${t.label}">term</a>
+        <span class="note" th:if="${report.excluded.isEmpty()}">none</span></p>
+</section>
+
+<p>The <b th:text="${report.nDiseases}">20</b> most likely diseases were compared. The <b>mean rank change</b> is the
+    average number of places a disease moves in the differential diagnosis after a test. A high value means that the test
+    is likely to reorder the list. It does not mean that the correct diagnosis moves up.</p>
+<p th:if="${report.tests.isEmpty()}">None of the tests is expected to change the ranking of the candidate diagnoses.</p>
+
+<section class="box" th:unless="${report.tests.isEmpty()}">
+    <h2>Proposed tests</h2>
+    <table>
+        <thead>
+        <tr><th scope="col" class="num">#</th><th scope="col">Test</th><th scope="col">Mean rank change</th>
+            <th scope="col" class="num">Expected findings</th><th scope="col">Already recorded</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${report.topTests()}">
+            <td class="num" th:text="${row.position}">1</td>
+            <td><a th:href="|#test-${row.position}|" th:if="${row.position <= report.details.size()}" th:text="${row.label}">test</a>
+                <span th:unless="${row.position <= report.details.size()}" th:text="${row.label}">test</span>
+                <span class="id" th:text="${row.maxoId}">MAXO:0000000</span>
+                <div class="note" th:if="${row.probablyPerformed}">probably performed already</div></td>
+            <td class="change"><span class="bar"><span th:style="|width: ${row.width}%|"></span></span><span th:text="${row.rankChange}">1.0</span></td>
+            <td class="num" th:text="${row.expectedFindings}">1.0</td>
+            <td class="recorded" th:text="${row.recorded}"></td>
+        </tr>
+        </tbody>
+    </table>
+    <details th:unless="${report.otherTests().isEmpty()}">
+        <summary th:text="|${report.otherTests().size()} more tests|">more tests</summary>
+        <table>
+        <thead>
+        <tr><th scope="col" class="num">#</th><th scope="col">Test</th><th scope="col">Mean rank change</th>
+            <th scope="col" class="num">Expected findings</th><th scope="col">Already recorded</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${report.otherTests()}">
+            <td class="num" th:text="${row.position}">1</td>
+            <td><a th:href="|#test-${row.position}|" th:if="${row.position <= report.details.size()}" th:text="${row.label}">test</a>
+                <span th:unless="${row.position <= report.details.size()}" th:text="${row.label}">test</span>
+                <span class="id" th:text="${row.maxoId}">MAXO:0000000</span>
+                <div class="note" th:if="${row.probablyPerformed}">probably performed already</div></td>
+            <td class="change"><span class="bar"><span th:style="|width: ${row.width}%|"></span></span><span th:text="${row.rankChange}">1.0</span></td>
+            <td class="num" th:text="${row.expectedFindings}">1.0</td>
+            <td class="recorded" th:text="${row.recorded}"></td>
+        </tr>
+        </tbody>
+        </table>
+    </details>
+</section>
+
+<section class="box" th:each="detail : ${report.details}" th:id="|test-${detail.position}|">
+    <h2 th:text="|${detail.position}. ${detail.label}|">test</h2>
+    <p class="note">Findings not yet recorded that this test could reveal, with their annotated frequencies in the
+        leading diseases. Diseases are numbered by their current rank.
+        <span th:if="${detail.moreFindings > 0}" th:text="|${detail.moreFindings} less expected findings are not shown.|"></span></p>
+    <table class="heat">
+        <thead>
+        <tr><th scope="col">Disease</th>
+            <th scope="col" th:each="f : ${detail.findings}"><a target="_blank" th:title="${f.label}"
+                th:href="|https://hpo.jax.org/browse/term/${f.id}|" th:text="${f.label}">finding</a></th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${detail.rows}">
+            <th scope="row" class="d" th:title="${row.label}" th:text="|${row.rank}. ${row.label}|">disease</th>
+            <td class="f" th:each="cell : ${row.cells}" th:style="${cell.style}" th:text="${cell.text}"></td>
+        </tr>
+        </tbody>
+    </table>
+</section>
+
+<section class="box" th:unless="${report.hidden.isEmpty()}">
+    <h2>Left out: probably performed already</h2>
+    <table>
+        <thead><tr><th scope="col">Test</th><th scope="col" class="num">Probability</th><th scope="col">Recorded findings</th></tr></thead>
+        <tbody>
+        <tr th:each="h : ${report.hidden}">
+            <td th:text="${h.label}">test</td><td class="num" th:text="${h.probability}">0.99</td>
+            <td class="recorded" th:text="${h.recorded}">findings</td>
+        </tr>
+        </tbody>
+    </table>
+    <p class="note">This is estimated from the findings alone. Run with --show-all to propose these tests too.</p>
+</section>
+</body>
+</html>
