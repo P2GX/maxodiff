@@ -3,6 +3,7 @@ package org.p2gx.maxodiff.cli.cmd;
 import org.p2gx.maxodiff.cli.benchmarking.BaseBenchmarker;
 import org.p2gx.maxodiff.cli.benchmarking.BenchmarkProcedure;
 import org.p2gx.maxodiff.cli.benchmarking.BenchmarkResult;
+import org.p2gx.maxodiff.cli.benchmarking.TestSelection;
 import org.p2gx.maxodiff.core.analysis.*;
 import org.p2gx.maxodiff.core.diffdg.DDxEngine;
 import org.p2gx.maxodiff.core.io.MdContext;
@@ -11,7 +12,6 @@ import org.p2gx.maxodiff.core.model.PhenopacketData;
 import org.p2gx.maxodiff.core.phenomizer.PhenomizerDDxEngine;
 
 import org.monarchinitiative.phenol.ontology.data.TermId;
-import org.p2gx.maxodiff.core.service.BiometadataService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
@@ -55,10 +55,18 @@ public class BenchmarkingCommand extends DDxCommand {
             description = "Directory with phenopackets for benchmarking")
     private Path ppktDir = null;
 
+    @CommandLine.Option(names = "--select",
+            description = "Score that chooses the MAxO term to benchmark: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
+    private TestSelection selection = TestSelection.MAXODIFF;
+
+    @CommandLine.Option(names = "--filter",
+            description = "Do not choose general tests or tests that were probably performed already.")
+    private boolean filter;
+
+    private TestProposer proposer;   // only needed for --select RANK_CHANGE or --filter
     private DDxEngine phenomizer;
     private MdContext context;
     private List<HpoFrequency> hpoFrequencies;
-    private ExecutorService executorService;
 
     @Override
     public Integer execute() throws Exception {
@@ -73,6 +81,10 @@ public class BenchmarkingCommand extends DDxCommand {
 
         this.phenomizer = new PhenomizerDDxEngine(context);
         Map<TermId, Double> termToIcMap = context.resources().termToIcMap();
+        if (selection != TestSelection.MAXODIFF || filter) {
+            proposer = new TestProposer(context, phenomizer, maxoDataPath.resolve("maxo.json"), nDiseases,
+                    TestProposer.DRAWS, TestProposer.Q, TestProposer.PRIOR, TestProposer.HIDE_THRESHOLD);
+        }
 
         if (this.phenopacketPath != null && this.phenopacketPath.toFile().isFile()) {
             List<BenchmarkResult> results = runShuffleOnePPkt(this.phenopacketPath, termToIcMap);
@@ -130,39 +142,37 @@ public class BenchmarkingCommand extends DDxCommand {
         List<BenchmarkResult> resultList = new ArrayList<>();
         try {
             PhenopacketData ppktData = PhenopacketData.readPhenopacketData(ppktPath);
-            this.executorService = Executors.newFixedThreadPool(nThreads);
+            List<RankedMaxoResult> initialResults;
             BaseBenchmarker benchmarker = new BaseBenchmarker(ppktData,
                     context,
                     this.phenomizer,
                     hpoFrequencies);
+            try (ExecutorService executor = Executors.newFixedThreadPool(nThreads)) {
+                initialResults = benchmarker.standardRun(executor);
+            }
+            initialResults = chosenFirst(ppktData, initialResults);
+
             String ppktId = benchmarker.getSample().sampleId();
-            List<RankedMaxoResult> initialResults = benchmarker.standardRun(nThreads, executorService);
             TermId topMaxo = initialResults.getFirst().maxoTerm().tid();
             List<Double> topMaxoScoresRandom = Collections.synchronizedList(new ArrayList<>());
             List<Double> icSumsRandom = Collections.synchronizedList(new ArrayList<>());
             int randomUL = 50;
             int randomNThreads = randomUL + 2;
-            ExecutorService randomExecutorService = Executors.newFixedThreadPool(randomNThreads);
-            try (ForkJoinPool customThreadPool = new ForkJoinPool(randomNThreads)) {
+            try (ExecutorService randomExecutorService = Executors.newFixedThreadPool(nThreads);
+                 ForkJoinPool customThreadPool = new ForkJoinPool(randomNThreads)) {
                 customThreadPool.submit(() ->
                         IntStream.range(0, randomUL).parallel().forEach(i -> {
                             try {
-                                long seed = i * 10L; //1000L; //10L; //i * 10L;
-                                List<RankedMaxoResult> randomizedResults = benchmarker.shuffledRandomizer(seed, randomNThreads, randomExecutorService);
+                                long seed = i * 10L;
+                                RankedMaxoResult result = benchmarker
+                                        .shuffledRandomizer(seed, topMaxo, randomExecutorService)
+                                        .getFirst();
 
-                                List<RankedMaxoResult> topResultRandomList = randomizedResults.stream()
-                                        .filter(mr -> mr.maxoTerm().tid().equals(topMaxo))
-                                        .toList();
-
-                                List<CountedHpoTerm> ctHpoTerms = topResultRandomList.isEmpty() ?
-                                        new ArrayList<>() : topResultRandomList.getFirst().hpoTermIds();
-
-                                List<TermId> discHpoIds = ctHpoTerms.stream()
+                                List<TermId> discHpoIds = result.hpoTermIds().stream()
                                         .map(ctTerm -> ctTerm.hpoTerm().tid())
                                         .toList();
 
-                                double maxoScoreTopResultRandom = topResultRandomList.isEmpty() ? -1.0 :
-                                        topResultRandomList.getFirst().maxoScore();
+                                double maxoScoreTopResultRandom = result.maxoScore();
 
                                 double icSumRandom = discHpoIds.stream()
                                         .mapToDouble(id -> termToIcMap.getOrDefault(id, 0.0))
@@ -199,6 +209,17 @@ public class BenchmarkingCommand extends DDxCommand {
     }
 
 
+    /** Moves the chosen MAxO term to the front; the first result is the one that is benchmarked. */
+    private List<RankedMaxoResult> chosenFirst(PhenopacketData sample, List<RankedMaxoResult> results) {
+        List<DiagnosticTestScorer.ScoredTest> scored = proposer == null ? List.of() : proposer.score(sample);
+        List<TermId> order = results.stream().map(r -> r.maxoTerm().tid()).toList();
+        TermId chosen = selection.choose(order, scored, filter)
+                .orElseThrow(() -> new IllegalStateException("No MAxO term left for " + sample.sampleId()));
+        List<RankedMaxoResult> reordered = new ArrayList<>(results);
+        reordered.addFirst(reordered.remove(order.indexOf(chosen)));
+        return reordered;
+    }
+
     private BenchmarkResult getShuffledBenchmarkResult(String ppktId,
                                                        List<RankedMaxoResult> initialResults,
                                                        double avgTopScoreRandom,
@@ -218,17 +239,16 @@ public class BenchmarkingCommand extends DDxCommand {
             nDiscoverablePhenotypes.add(discHpoIds.size());
             if (i == 0 ) {
                 topDiscHpoIds = discHpoIds;
-                topMaxoIcSum = discHpoIds.isEmpty() ? 0.0 :
-                        discHpoIds.stream().mapToDouble(termToIcMap::get).sum();
+                topMaxoIcSum = discHpoIds.stream()
+                        .mapToDouble(id -> termToIcMap.getOrDefault(id, 0.0))
+                        .sum();
+                LOGGER.info("topMaxoIcSum = " + topMaxoIcSum);
             }
         }
 
-//
-//        double topMaxoIcSum = discHpoIds.isEmpty() ? 0.0 :
-//                discHpoIds.stream().mapToDouble(termToIcMap::get).sum();
         LOGGER.info("standard run results:");
-        LOGGER.info("initial " + initialResults.getFirst().maxoTerm());
-        LOGGER.info("initial " + initialResults.getFirst().rankedOmimTermList());
+        LOGGER.info("initial {}", initialResults.getFirst().maxoTerm());
+        LOGGER.info("initial {}", initialResults.getFirst().rankedOmimTermList());
         LOGGER.info("{} IC Sum = {}.", topDiscHpoIds, topMaxoIcSum);
         BenchmarkProcedure procedure = BenchmarkProcedure.ShuffledRandomization;
         int nMaxo = initialResults.size();

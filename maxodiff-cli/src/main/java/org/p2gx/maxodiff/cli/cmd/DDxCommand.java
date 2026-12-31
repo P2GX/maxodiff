@@ -1,5 +1,6 @@
 package org.p2gx.maxodiff.cli.cmd;
 
+import org.p2gx.maxodiff.cli.util.ConsoleProgressBar;
 import org.p2gx.maxodiff.core.analysis.*;
 import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.io.impl.MdContextBuilder;
@@ -15,13 +16,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
-import java.io.BufferedWriter;
-import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.zip.GZIPOutputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * This command performs the maxodiff algorithm for a single phenopacket.
@@ -56,16 +55,23 @@ public class DDxCommand extends BaseCommand {
 
     @CommandLine.Option(names = { "-nr",
             "--nRepetitions" }, description = "Number of repetitions for running differential diagnosis.")
-    protected Integer nRepetitions = 100;
+    protected Integer nRepetitions = 80;
 
     @CommandLine.Option(names = { "-sd", "--singleDisease" }, description = "Single Disease Id for analysis.")
     protected String singleDisease = null;
 
     @CommandLine.Option(names = { "-t", "--nThreads" }, description = "Number of threads to use for analysis.")
-    protected int nThreads = Runtime.getRuntime().availableProcessors() - 1;
+    protected int nThreads = defaultThreads();
+
+    protected boolean isJsonRequested() {
+        return outputJson;
+    }
 
     @Override
     public Integer execute() throws Exception {
+        if (!isValidThreadCount(nThreads)) {
+            return 1;
+        }
         if (!Files.exists(phenopacketPath)) {
             System.err.println("Could not find phenopacket file: " + phenopacketPath);
             return 1;
@@ -90,13 +96,17 @@ public class DDxCommand extends BaseCommand {
             DiffDiagRefiner maxoDiffRefiner = context.createRefiner();
             DDxEngine engine = new PhenomizerDDxEngine(context);
             PhenopacketData phenopacketData = PhenopacketData.readPhenopacketData(phenopacketPath);
-            MaxodiffAnalysisRunner runner = new MaxodiffAnalysisRunner(
-                    context,
-                    nThreads,
-                    engine,
-                    maxoDiffRefiner,
-                    allHpoFrequencies);
-            List<RankedMaxoResult> resultsList = runner.analyzeSample(phenopacketData);
+            List<RankedMaxoResult> resultsList;
+            try (ExecutorService executor = Executors.newFixedThreadPool(nThreads)) {
+                MaxodiffAnalysisRunner runner = new MaxodiffAnalysisRunner(
+                        context,
+                        executor,
+                        engine,
+                        maxoDiffRefiner,
+                        allHpoFrequencies,
+                        new ConsoleProgressBar());
+                resultsList = runner.analyzeSample(phenopacketData);
+            }
             if (resultsList.isEmpty()) {
                 // should never happen...
                 System.err.println("No results found for phenopacket: " + phenopacketPath);
@@ -110,10 +120,10 @@ public class DDxCommand extends BaseCommand {
             System.out.println("Max Score: " + maxScoreMaxoTerm + " = " + maxScoreValue);
 
             if (outputJson) {
-                Path jsonPath = IoUtil.defaultPath(phenopacketData.sampleId(), nDiseases, nRepetitions, "json");
-                if (!outputFilenameArg.isEmpty()) {
-                    jsonPath = IoUtil.resolveOutputFile(outputFilenameArg, outputDir, "json");
-                }
+                Path jsonPath = outputFilenameArg.isEmpty()
+                        ? IoUtil.defaultPath(outputDir, phenopacketData.sampleId(), nDiseases, nRepetitions, "json")
+                        : IoUtil.resolveOutputFile(outputFilenameArg, outputDir, "json");
+                IoUtil.createParentDirectories(jsonPath);
                 LOGGER.debug("Creating JSON file: {}.", jsonPath);
                 int zeroIdx = resultsList.stream()
                         .filter(result -> result.maxoScore() == 0.)
@@ -134,10 +144,10 @@ public class DDxCommand extends BaseCommand {
 
             HTMLFrequencyMap htmlFrequencyMap = new HTMLFrequencyMap(context);
             String headerHtml = TleafResults.writeHTMLResults(mdMetadata, resultsList, htmlFrequencyMap);
-            Path htmlPath = IoUtil.defaultPath(phenopacketData.sampleId(), nDiseases, nRepetitions, "html");
-            if (!outputFilenameArg.isEmpty()) {
-                htmlPath = IoUtil.resolveOutputFile(outputFilenameArg, outputDir, "json");
-            }
+            Path htmlPath = outputFilenameArg.isEmpty()
+                    ? IoUtil.defaultPath(outputDir, phenopacketData.sampleId(), nDiseases, nRepetitions, "html")
+                    : IoUtil.resolveOutputFile(outputFilenameArg, outputDir, "html");
+            IoUtil.createParentDirectories(htmlPath);
             Files.writeString(htmlPath, headerHtml);
             LOGGER.info("Wrote HTML file to {}", htmlPath);
 
@@ -146,12 +156,6 @@ public class DDxCommand extends BaseCommand {
             return 1;
         }
         return 0;
-    }
-
-    protected static BufferedWriter openOutputFileWriter(Path outputPath) throws IOException {
-        return outputPath.toFile().getName().endsWith(".gz")
-                ? new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(Files.newOutputStream(outputPath))))
-                : Files.newBufferedWriter(outputPath);
     }
 
 }

@@ -9,7 +9,6 @@ import org.p2gx.maxodiff.core.analysis.refinement.DiffDiagRefiner;
 import org.p2gx.maxodiff.core.diffdg.DDxEngine;
 import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.model.*;
-import org.p2gx.maxodiff.core.service.BiometadataService;
 import org.monarchinitiative.phenol.annotations.formats.hpo.HpoDisease;
 import org.monarchinitiative.phenol.annotations.formats.hpo.HpoDiseases;
 import org.monarchinitiative.phenol.ontology.data.TermId;
@@ -91,7 +90,7 @@ public class BaseBenchmarker {
                 getTopNInitialDiffDiagList());
     }
 
-    public List<RankedMaxoResult> standardRun(int nThreads, ExecutorService executorService) throws Exception {
+    public List<RankedMaxoResult> standardRun(ExecutorService executorService) throws Exception {
         LOGGER.info("sample = {}, n Diseases = {}, n Repetitions = {}", this.sample.sampleId(), nDiseases, nRepetitions);
         List<DifferentialDiagnosis> topNinitialDiffDiagList = getTopNInitialDiffDiagList();
         Set<TermId> topNInitialDiagnosesIds = topNinitialDiffDiagList.stream()
@@ -108,7 +107,6 @@ public class BaseBenchmarker {
         return refiner.run(sample,
                 topNInitialDiagnosesIds,
                 rankMaxo,
-                nThreads,
                 executorService);
     }
 
@@ -120,7 +118,7 @@ public class BaseBenchmarker {
      * @return
      * @throws Exception
      */
-    public List<RankedMaxoResult> spikedRandomizer(int diseaseIndex, int nThreads, ExecutorService executorService) throws Exception {
+    public List<RankedMaxoResult> spikedRandomizer(int diseaseIndex, ExecutorService executorService) throws Exception {
         List<DifferentialDiagnosis> diseaseTopNList = getTopNInitialDiffDiagList();
         List<DifferentialDiagnosis> shuffledDiagnoses = new ArrayList<>(getCompleteInitialDiffDiagList());
         Collections.shuffle(shuffledDiagnoses);
@@ -143,7 +141,6 @@ public class BaseBenchmarker {
         return refiner.run(sample,
                 topNInitialDiagnosesIdsRandom,
                 rankMaxo,
-                nThreads,
                 executorService);
     }
 
@@ -153,18 +150,32 @@ public class BaseBenchmarker {
      * @return
      * @throws Exception
      */
-    public List<RankedMaxoResult> shuffledRandomizer(long seed, int nThreads, ExecutorService executorService) throws Exception {
+    public List<RankedMaxoResult> shuffledRandomizer(
+        long seed,
+        TermId topMaxo,
+        ExecutorService executorService
+        ) throws Exception {
         List<DifferentialDiagnosis> shuffledDiagnoses = new ArrayList<>(getCompleteInitialDiffDiagList());
         Random randomSeed = new Random(seed);
         Collections.shuffle(shuffledDiagnoses, randomSeed);
-        List<DifferentialDiagnosis> initialDiagnosesNDiseasesRandom = shuffledDiagnoses.subList(0, nDiseases);
+       // List<DifferentialDiagnosis> initialDiagnosesNDiseasesRandom = shuffledDiagnoses.subList(0, nDiseases);
+       // choose nDiseases (e.g., 20) random disease identifiers
+        Set<TermId> chosen = shuffledDiagnoses.subList(0, nDiseases).stream()
+                .map(DifferentialDiagnosis::diseaseId)
+                .collect(Collectors.toSet());
+        // Get the corresponding nDiseases DifferentialDiagnosis objects
+        // This command maintains the original Phenomizer ordering.
+        List<DifferentialDiagnosis> initialDiagnosesNDiseasesRandom = getCompleteInitialDiffDiagList().stream()
+                .filter(d -> chosen.contains(d.diseaseId()))
+                .toList();
         Set<TermId> topNInitialDiagnosesIdsRandom = initialDiagnosesNDiseasesRandom.stream()
                 .map(DifferentialDiagnosis::diseaseId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
 
         List<HpoDisease> diseases = refiner.getDiseases(initialDiagnosesNDiseasesRandom);
         List<HpoFrequency> hpoTermCounts = refiner.getHpoFrequenciesNDiseases(diseases, hpoFrequencies);
-        Map<TermId, Set<TermId>> maxoToHpoTermIdMap = refiner.getMaxoToHpoTermIdMap(hpoTermCounts);
+        // evaluate only the term under test, whether or not the random diseases have findings for it
+        Map<TermId, Set<TermId>> maxoToHpoTermIdMap = Map.of(topMaxo, Set.of());
 
         RankMaxo rankMaxo = new RankMaxo(maxoToHpoTermIdMap,
                 maxoHpoTermProbabilities, phenomizer,
@@ -173,7 +184,6 @@ public class BaseBenchmarker {
         return refiner.run(sample,
                 topNInitialDiagnosesIdsRandom,
                 rankMaxo,
-                nThreads,
                 executorService);
     }
 

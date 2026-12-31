@@ -8,10 +8,14 @@ import org.monarchinitiative.phenol.cli.demo.MicaCalculator;
 import org.monarchinitiative.phenol.ontology.data.MinimalOntology;
 import org.monarchinitiative.phenol.io.MinimalOntologyLoader;
 import org.monarchinitiative.phenol.ontology.data.TermId;
+import org.p2gx.maxodiff.core.analysis.HpoFrequencies;
+import org.p2gx.maxodiff.core.analysis.HpoFrequency;
+import org.p2gx.maxodiff.core.analysis.PrenatalTestFilter;
 import org.p2gx.maxodiff.core.analysis.SimpleTerm;
 import org.p2gx.maxodiff.core.io.MdContext;
 import org.p2gx.maxodiff.core.io.MdParams;
 import org.p2gx.maxodiff.core.io.MdResources;
+import org.p2gx.maxodiff.core.io.DataVersions;
 import org.p2gx.maxodiff.core.io.MaxoDxAnnots;
 import org.p2gx.maxodiff.core.model.GeneralMaxoTerms;
 import org.p2gx.maxodiff.core.service.BiometadataService;
@@ -22,7 +26,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,6 +78,11 @@ public class MdContextBuilder {
         for (Set<SimpleTerm> mterms : maxoAnnotsMap.values()) {
             mterms.removeAll(generalMaxoTerms);
         }
+        // maxodiff is not intended for prenatal use
+        PrenatalTestFilter prenatal = PrenatalTestFilter.fromMaxoJson(dataDir.resolve("maxo.json"));
+        for (Set<SimpleTerm> mterms : maxoAnnotsMap.values()) {
+            mterms.removeIf(term -> prenatal.isPrenatal(term.tid()));
+        }
 
         return maxoAnnotsMap;
     }
@@ -110,6 +118,7 @@ public class MdContextBuilder {
 
         IcMicaData icData = null;
         Map<TermId, Double> termToIcMap = null;
+        List<HpoFrequency> hpoFrequencies = null;
         if (buildIcData) {
             Path termPairSimFile = Objects.requireNonNull(maxoDataPath.resolve("term-pair-similarity.ser"),
                     "Did not find term-pair-similarity.ser in data directory");
@@ -117,12 +126,27 @@ public class MdContextBuilder {
             boolean assumeAnnotated = true;
             MicaCalculator micaCalculator = new MicaCalculator(hpo, assumeAnnotated);
             termToIcMap = micaCalculator.calculateMica(hpoDiseases).termToIc();
+            hpoFrequencies = HpoFrequencies.compute(hpoDiseases, icData);
         }
 
-        return new MdResources(hpo, hpoDiseases, maxoAnnotsMap, maxoToHpoMap, icData, termToIcMap);
+        return new MdResources(hpo, hpoDiseases, maxoAnnotsMap, maxoToHpoMap, icData, termToIcMap, hpoFrequencies,
+                new DataVersions(hpo.version().orElse("unknown"),
+                        hpoDiseases.version().orElse("unknown"),
+                        annotationsVersion(maxoDataPath.resolve("maxo_diagnostic_annotations.tsv"))));
 
     }
 
+    /** The annotation file states its release in a header line such as {@code #version: 2025-05-31}. */
+    static String annotationsVersion(Path annotations) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(annotations)) {
+            return reader.lines()
+                    .takeWhile(line -> line.startsWith("#"))
+                    .filter(line -> line.startsWith("#version:"))
+                    .map(line -> line.substring("#version:".length()).trim())
+                    .findFirst()
+                    .orElse("unknown");
+        }
+    }
 
 
 }

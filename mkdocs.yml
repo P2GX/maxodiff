@@ -35,9 +35,18 @@ nav:
 - Home: 'index.md'
 - Background: 'background.md'
 - Setup: 'setup.md'
+- Algorithms:
+  - Mean rank change score: 'rank_change.md'
+  - Maxodiff score: 'understanding.md'
+  - Comparing test scores: 'comparing_scores.md'
+- SAMS: 'sams.md'
 - Server setup: 'setup-server.md'
-- Web server: 'json.md'
+- Web server: 'api.md'
 - Command line: 'app.md'
+- Internal:
+  - Documentation: 'internal.md'
+  - Benchmarking: 'benchmarking.md'
+
 
 
 extra_css:
@@ -45,19 +54,13 @@ extra_css:
 
 plugins:
   - search
-  - mkdocstrings:
-      handlers:
-        python:
-          options:
-            docstring_style: sphinx
+
 
 
 extra:
   social:
     - icon: fontawesome/brands/github-alt
       link: https://github.com/pnrobinson
-    - icon: fontawesome/brands/twitter
-      link: https://twitter.com/pnrobins
     - icon: fontawesome/brands/linkedin
       link: https://www.linkedin.com/in/peter-n-robinson-b7833811/
 
@@ -71,6 +74,7 @@ markdown_extensions:
   - pymdownx.arithmatex:
       generic: true
   - footnotes
+  - def_list
   - pymdownx.details
   - pymdownx.superfences
   - pymdownx.mark

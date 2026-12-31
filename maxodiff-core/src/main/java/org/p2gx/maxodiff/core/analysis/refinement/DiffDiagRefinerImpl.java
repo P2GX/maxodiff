@@ -2,6 +2,7 @@ package org.p2gx.maxodiff.core.analysis.refinement;
 
 
 import org.monarchinitiative.phenol.ontology.data.MinimalOntology;
+import org.p2gx.maxodiff.core.MaxodiffRuntimeException;
 import org.p2gx.maxodiff.core.analysis.SimpleTerm;
 import org.p2gx.maxodiff.core.analysis.RankedMaxoResult;
 import org.p2gx.maxodiff.core.analysis.RankedMaxoResultSingleDisease;
@@ -14,11 +15,11 @@ import org.monarchinitiative.phenol.ontology.data.TermId;
 
 import org.p2gx.maxodiff.core.analysis.HpoFrequency;
 import org.p2gx.maxodiff.core.model.*;
+import org.p2gx.maxodiff.core.service.ProgressListener;
 
 
 import java.util.*;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 public class DiffDiagRefinerImpl implements DiffDiagRefiner {
@@ -37,12 +38,12 @@ public class DiffDiagRefinerImpl implements DiffDiagRefiner {
         this.maxoToHpoTermMap = context.resources().maxoToHpoMap();
         this.hpoToMaxoTermMap = context.resources().maxoAnnotsMap();
         if (this.maxoToHpoTermMap.isEmpty()) {
-            System.err.println("maxoToHpoTermMap (mdContext) is empty");
-            System.exit(1);
+            throw new MaxodiffRuntimeException(
+                    "The MAxO-to-HPO map is empty. Check the MAxO annotation file in the data directory.");
         }
         if (this.hpoToMaxoTermMap.isEmpty()) {
-            System.err.println("hpoToMaxoTermMap is empty");
-            System.exit(1);
+            throw new MaxodiffRuntimeException(
+                    "The MAxO-to-HPO map is empty. Check the MAxO annotation file in the data directory.");
         }
     }
 
@@ -51,9 +52,8 @@ public class DiffDiagRefinerImpl implements DiffDiagRefiner {
     public List<RankedMaxoResult> run(PhenopacketData sample,
                                       Set<TermId> initialDiagnosesIds,
                                       RankMaxo rankMaxo,
-                                      int nThreads,
                                       ExecutorService sharedExecutorService) throws Exception {
-        return rankMaxo.rankMaxoTerms(sample, initialDiagnosesIds, context, nThreads, sharedExecutorService);
+        return rankMaxo.rankMaxoTerms(sample, initialDiagnosesIds, context, sharedExecutorService);
     }
 
     public List<RankedMaxoResultSingleDisease> runSingleDisease(PhenopacketData sample,
@@ -68,7 +68,8 @@ public class DiffDiagRefinerImpl implements DiffDiagRefiner {
                                 List<DifferentialDiagnosis> initialDiagnoses,
                                 DDxEngine engine,
                                 Map<TermId, Set<TermId>> maxoToHpoTermIdMap,
-                                List<HpoFrequency> hpoFrequenciesNDiseases) {
+                                List<HpoFrequency> hpoFrequenciesNDiseases,
+                                ProgressListener progressListener) {
 
 
         MaxoHpoTermProbabilities maxoHpoTermProbabilities = new MaxoHpoTermProbabilities(hpoDiseases,
@@ -77,7 +78,7 @@ public class DiffDiagRefinerImpl implements DiffDiagRefiner {
 
 
         return new RankMaxo(maxoToHpoTermIdMap, maxoHpoTermProbabilities, engine,
-                hpo, allInitialDiagnoses, initialDiagnoses, hpoFrequenciesNDiseases);
+                hpo, allInitialDiagnoses, initialDiagnoses, hpoFrequenciesNDiseases, progressListener);
     }
 
 
@@ -111,12 +112,10 @@ public class DiffDiagRefinerImpl implements DiffDiagRefiner {
     @Override
     public List<HpoFrequency> getHpoFrequenciesNDiseases(List<HpoDisease> diseases,
                                                          List<HpoFrequency> allHpoFrequencies) {
-
-        List<HpoFrequency> hpoFrequenciesNDiseases = new ArrayList<>();
-        allHpoFrequencies.forEach(freq -> diseases.stream().filter(disease -> freq.diseaseId().equals(disease.id()))
-                .map(disease -> freq).forEach(hpoFrequenciesNDiseases::add));
-
-        return hpoFrequenciesNDiseases;
+        Set<TermId> diseaseIds = diseases.stream().map(HpoDisease::id).collect(Collectors.toSet());
+        return allHpoFrequencies.stream()
+                .filter(freq -> diseaseIds.contains(freq.diseaseId()))
+                .toList();
     }
 
     @Override

@@ -1,182 +1,259 @@
-# Setting up the maxodiff server
+# Web server
 
+The maxodiff web server provides a web page for analyzing a phenopacket and a
+[JSON API](api.md) for other programs such as SAMS. You can run it on your own
+machine, or in a Docker container.
 
-## Threads
+## Before you start
 
-The `application.properties` file at `maxodiff/maxodiff-html/src/main/resources/application.properties` contains the line
+You need:
+
+- Java 21 or newer.
+- The JAR file `maxodiff-html.jar` (see [Installation](setup.md)).
+- The data files, created by the `download` command of the
+  [command-line tool](app.md#download-the-data). The server expects a folder
+  named `data` in the folder where you start it.
+- About 8 GB of memory for the server.
+
+## Run the server locally
 
 ```bash
-maxodiff.threads=#{T(java.lang.Runtime).getRuntime().availableProcessors() - 1}
-```
-This defaults to the number of available processors minus 1, but can be overridden. It is picked up the Spring autowiring system in the class `MaxodiffController` as follows:
-
-```java
-public MaxodiffController(
-        UserSessionData sessionData,
-        MdContext context,
-        DiffDiagRefiner diffDiagRefiner,
-        @Value("${maxodiff.threads:4}") int nthreads) {
-                    // ...
-        }
+java -Xmx8g -jar maxodiff-html.jar
 ```
 
-To override this via the command line, enter
+Loading the data takes about 20 seconds. When the server is ready, open
+<http://localhost:8080/maxodiff> in your browser.
+
+Useful settings (add them after the JAR file name):
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `--server.port=9090` | Port of the server | `8080` |
+| `--maxodiff.data-directory=/path/to/data` | Folder with the data files | `data` |
+
+If Java reports a heap space error or the server stalls at
+`Loading Maxodiff resources`, give Java more memory, for example `-Xmx12g`.
+
+## Use the web page
+
+1. Choose a phenopacket file under **Patient**. The observed and excluded HPO
+   terms are displayed.
+2. Choose the **scoring method**:
+    - **Mean rank change** (default): how many places the diseases are expected
+      to move in the differential diagnosis. See
+      [Comparing test scores](comparing_scores.md).
+    - **maxodiff**: the simulation based score. See
+      [Understanding maxodiff](understanding.md).
+3. Choose the number of **diseases to compare** (20 or 40).
+4. Choose the settings of your method:
+    - **Mean rank change:** tests that were probably performed already and
+      general tests, such as specialist evaluations, are not proposed. Tick the
+      boxes to include them. Procedures that the phenopacket lists as performed
+      are never proposed.
+    - **maxodiff:** choose the number of **simulations** (20 to 100) and the
+      result format, a results page or the raw data as JSON.
+5. Click **Run maxodiff**.
+
+Mean rank change takes a few seconds. maxodiff takes a few minutes, depending
+on the number of simulations and HPO terms, and on the number of processors.
+
+The [JSON API](api.md) still uses the maxodiff score.
+
+If a value is outside the allowed range, the page does not run the analysis. It
+explains in plain language what is wrong and what you can do.
+
+## Threads and concurrent requests
+
+The analysis needs a lot of CPU time. The server therefore uses **one pool of
+analysis threads for the whole application**, no matter how many users are
+connected:
+
+- **Pool size:** the larger of 2 and 10% of the available processors. In a
+  Docker container, the CPU limit of the container counts.
+- **Concurrent analyses:** at most `maxodiff.max-concurrent-analyses` analyses
+  run at the same time. Further requests wait for up to
+  `maxodiff.admission-wait-seconds`. If no slot becomes free in that time, the
+  server answers with **HTTP 503** (server busy), and the client should try
+  again later.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `maxodiff.max-concurrent-analyses` | `2` | Analyses that may run at once |
+| `maxodiff.admission-wait-seconds` | `60` | How long a request waits for a free slot before it gets a 503 |
+
+Set them on the command line:
+
 ```bash
-java -jar maxodiff-app.jar --maxodiff.threads=8
+java -jar maxodiff-html.jar --maxodiff.max-concurrent-analyses=3 --maxodiff.admission-wait-seconds=120
 ```
 
-To deploy the Spring Boot application inside a Docker container or via a systemd service, it is better to set an environment variable. Spring Boot automatically translates uppercase, underscore-separated environment variables into dot-notation properties.
+Or with environment variables, which is easier in Docker or a service:
+
 ```bash
-export MAXODIFF_THREADS=12
-java -jar maxodiff-app.jar
+export MAXODIFF_MAX_CONCURRENT_ANALYSES=3
+export MAXODIFF_ADMISSION_WAIT_SECONDS=120
+java -jar maxodiff-html.jar
 ```
 
+The command-line tool is separate. It has its own pool with at most 4 threads,
+which you can change with `-t` (see [Command line](app.md)).
 
-## Docker
+## Run the server in Docker
 
-To create the docker container
+### Prepare the data
 
-- Start Docker
-- You many need to increase memory in the settings (in the Docker container). Choose 8gb to start if you have issues
-- Run the following command from the root project directory
+The server image contains the data files. Create them **before** you build the
+image, from the root folder of the project:
 
-```shell
-docker build --no-cache -f maxodiff-html/Dockerfile -t maxodiff-html:latest .
-```
-
-- To build using a proxy server, run the following command:
-
-```shell
-docker build --no-cache -f maxodiff-html/Dockerfile -t maxodiff-html:latest --build-arg http_proxy=<proxy-server-address>:<proxy-port-number> --build-arg https_proxy=<proxy-server-address>:<proxy-port-number> --build-arg MAVEN_OPTS="-Dhttp.proxyHost=<proxy-server-address> -Dhttp.proxyPort=<proxy-port-number> -Dhttps.proxyHost=<proxy-server-address> -Dhttps.proxyPort=<proxy-port-number>" .
-```
-
-Assuming the build runs without error, we can now start the Docker process.
-
-- Because your JVM heap alone requires 8GB, the total memory consumed by the container will be higher
-- Make sure the global Docker virtual machine has enough resources allocated to it. Go to Settings > Resources > Virtual manual / Advanced and ensure the memory slider is set to at least 12GB.
-
-```shell
-docker run -m 10g -p 8080:8080 --name maxodiff-html-app maxodiff-html:latest
-```
-
-Explanations:
-
-- `-d`: detached mode (Runs the container in the background)
-- `-p 8080:8080`: (Port mapping): Maps port 8080 on your host machine to port 8080 inside the Docker container.
-- `--name maxodiff-html-app`: Gives the running container a name so it's easy to stop or check logs later.
-
-You should now see `maxodiff-html-app` in the list of Containers in the Docker GUI.
-
-
-- The docker process should now be visible at http://localhost:8080/maxodiff.
-
-
-
-### Tips
-
-To see all processes (including exited)
 ```bash
-docker ps -a
-CONTAINER ID   IMAGE                  COMMAND                  CREATED             STATUS                      PORTS     NAMES
-7c5a93bf2bac   maxodiff-html:latest   "java -jar maxodiff-…"   About an hour ago   Exited (1) 14 minutes ago             maxodiff-html-app
+./mvnw clean package
+java -jar maxodiff-cli/target/maxodiff-cli.jar download
 ```
 
-- Read the Java/Spring Boot error logs:
+### Build the image
+
 ```bash
-docker logs maxodiff-html-app
+docker build -f maxodiff-html/Dockerfile -t maxodiff-html:latest .
 ```
 
-To remove a running container from docker
+The image is built from the sources, so you do not need Java or Maven on your
+machine, only Docker. If Docker runs out of memory during the build, increase
+the memory in the Docker settings (8 GB is a good start).
+
+Behind a proxy, pass the proxy to the build:
+
 ```bash
-docker rm maxodiff-html-app
+docker build -f maxodiff-html/Dockerfile -t maxodiff-html:latest \
+  --build-arg http_proxy=<proxy>:<port> --build-arg https_proxy=<proxy>:<port> \
+  --build-arg MAVEN_OPTS="-Dhttp.proxyHost=<proxy> -Dhttp.proxyPort=<port> -Dhttps.proxyHost=<proxy> -Dhttps.proxyPort=<port>" .
 ```
 
-- To run in foreground -- without detach -- for debugging
+### Start the container
+
 ```bash
-docker run -it -p 8080:8080 --name maxodiff-html-app maxodiff-html:latest
+docker run -d -p 8080:8080 -m 10g --name maxodiff-html-app maxodiff-html:latest
 ```
 
-### WIPE and Rebuild Docker
+| Option | Meaning |
+|---|---|
+| `-d` | Run in the background. Leave it out to see the log in your terminal. |
+| `-p 8080:8080` | Make port 8080 of the container available on port 8080 of your machine |
+| `-m 10g` | Memory limit of the container. It must be larger than the Java memory. |
+| `--name maxodiff-html-app` | A name that makes it easy to stop the container and read its log |
 
-- Make changes and rebuild the app
-- Remove the old container and image trace, and rebuild the new docker image
-- Finally, restart
+The server is then available at <http://localhost:8080/maxodiff>.
+
+The Java memory is set to 8 GB by default. Change it with the environment
+variable `JAVA_OPTS`, and adapt `-m` accordingly:
+
 ```bash
-mvn clean package
-docker rm maxodiff-html-app
+docker run -d -p 8080:8080 -m 6g -e JAVA_OPTS="-Xms4g -Xmx4g" \
+  --name maxodiff-html-app maxodiff-html:latest
+```
+
+Docker Desktop must have enough memory: choose at least 12 GB under
+**Settings > Resources**.
+
+To use data files from a folder on your machine instead of the files in the
+image, mount it:
+
+```bash
+docker run -d -p 8080:8080 -m 10g -v "$(pwd)/data:/app/data" \
+  --name maxodiff-html-app maxodiff-html:latest
+```
+
+### Everyday commands
+
+| Task | Command |
+|---|---|
+| Show all containers, also stopped ones | `docker ps -a` |
+| Read the log (first place to look after a failed start) | `docker logs maxodiff-html-app` |
+| Stop the container | `docker stop maxodiff-html-app` |
+| Remove the container | `docker rm maxodiff-html-app` |
+
+### Rebuild after a change
+
+```bash
+docker rm -f maxodiff-html-app
 docker rmi maxodiff-html:latest
-docker build --no-cache -f maxodiff-html/Dockerfile -t maxodiff-html:latest .
-docker run -it -p 8080:8080 --name maxodiff-html-app maxodiff-html:latest
+docker build -f maxodiff-html/Dockerfile -t maxodiff-html:latest .
+docker run -d -p 8080:8080 -m 10g --name maxodiff-html-app maxodiff-html:latest
 ```
 
+## Run the command-line tool in Docker
 
-Here is a script to start the server with mappings to our local directories
+A second image runs one analysis on the command line and exits. This is
+convenient for batch runs. It uses the JAR file that you built, so build the
+project first:
+
 ```bash
-#!/bin/bash
-docker rm -f maxodiff-html-app 2>/dev/null
-docker run -it -p 8080:8080 \
-  --name maxodiff-html-app \
-  -m 8g \
-  -e JAVA_TOOL_OPTIONS="-Xms4g -Xmx8g" \
-  -v "$(pwd)/data:/app/data" \
-  -v "$HOME/maxodiff:/root/maxodiff" \
-  maxodiff-html:latest
+./mvnw clean package
+java -jar maxodiff-cli/target/maxodiff-cli.jar download
+docker build -f maxodiff-cli/Dockerfile -t maxodiff-cli:latest .
 ```
 
-### Testing with Postman
+Run an analysis. The phenopacket is read from a folder that you mount, and the
+JSON result is written to another folder:
 
-
-#### maxodiff (standard algorithm)
-
-- To test the container, we can use [postman](https://www.postman.com/).        
-- Use Postman Desktop app (Note: do not use the Postman Agent app, it is not suited for this).
-- Create a new request, set it to POST at http://localhost:8080/api/analyze. 
-- Set the BODY to JSON and paste the JSON file for a phenopacket.
-- Click on Send.
-- The calculations will take 10 seconds, and then JSON code will be returned.
-
-
-#### maxodiff single-disease
-
-- Enter POST.
-- Use the API http://localhost:8080/api/modality?targetDiseaseId=OMIM:157700. (substitute any OMIM id).
-- As body, paste in a complete phenopacket.
-- Click on SEND.
-- This will return JSON like this:
-
-```json
-[
-    {
-        "targetDisease": {
-            "tid": "OMIM:157700"
-        },
-        "maxoTerm": {
-            "tid": "MAXO:0035050"
-        },
-        "nMaxoPhenotypes": 1,
-        "totalIC": 9.061724347647399,
-        "maxoScore": 8.499235179380303,
-        "rankedOmimTerm": {
-            "tid": "OMIM:157700",
-            "averageRank": 0.0
-        }
-    },
-    {
-        "targetDisease": {
-            "tid": "OMIM:157700"
-        },
-        "maxoTerm": {
-            "tid": "MAXO:0000706"
-        },
-        "nMaxoPhenotypes": 2,
-        "totalIC": 7.263296516746243,
-        "maxoScore": 16.172687354838573,
-        "rankedOmimTerm": {
-            "tid": "OMIM:157700",
-            "averageRank": 0.0
-        }
-    },
-(,,,)
-]
+```bash
+docker run --rm \
+  -v "$(pwd)/docs/examples:/input" \
+  -v "$(pwd)/results:/output" \
+  -e PPKT=/input/example-phenopacket.json \
+  -e OUT=/output \
+  maxodiff-cli:latest
 ```
 
+| Variable | Default | Meaning |
+|---|---|---|
+| `PPKT` | (required) | Path of the phenopacket **inside** the container |
+| `OUT` | | Folder for the result **inside** the container |
+| `NDISEASES` | `20` | Number of diseases |
+| `NREPS` | `80` | Number of repetitions |
+
+The container always writes JSON. The Java memory is set to 16 GB, so your
+Docker installation needs at least this much memory.
+
+## Troubleshooting
+
+### Port already in use
+
+```text
+Web server failed to start. Port 8080 was already in use.
+```
+
+Either use another port (`--server.port=9090`), or find the process that blocks
+the port:
+
+```bash
+lsof -i :8080
+```
+
+The output shows the process id (PID). Stop the process with
+`kill <PID>`. Use `kill -9 <PID>` only if it does not react.
+
+### Out of memory
+
+If the server stalls at `Loading Maxodiff resources` and then fails, give Java
+more memory (`-Xmx12g`). In Docker, raise both `JAVA_OPTS` and the container
+limit `-m`.
+
+### The server answers with 503
+
+The server is busy. Wait a moment and try again, or increase
+`maxodiff.max-concurrent-analyses` if your machine has more capacity.
+
+### Connection refused during build or download
+
+You may be behind a proxy. For Maven, set it before the build:
+
+```bash
+export MAVEN_OPTS="-Dhttp.proxyHost=<host> -Dhttp.proxyPort=<port> -Dhttps.proxyHost=<host> -Dhttps.proxyPort=<port>"
+./mvnw clean package
+```
+
+For `download`, pass the proxy to Java:
+
+```bash
+java -Dhttps.proxyHost=<host> -Dhttps.proxyPort=<port> -jar maxodiff-cli/target/maxodiff-cli.jar download
+```

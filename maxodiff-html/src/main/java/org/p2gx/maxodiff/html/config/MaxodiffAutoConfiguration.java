@@ -15,7 +15,6 @@ import org.p2gx.maxodiff.html.service.DifferentialDiagnosisEngineService;
 import org.p2gx.maxodiff.html.service.DifferentialDiagnosisEngineServiceImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -24,6 +23,9 @@ import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.protobuf.ProtobufHttpMessageConverter;
 import org.springframework.web.filter.UrlHandlerFilter;
+import org.p2gx.maxodiff.core.analysis.TestProposer;
+import org.p2gx.maxodiff.core.phenomizer.PhenomizerDDxEngine;
+import java.io.IOException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,8 +33,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+
+
 
 @Configuration
 @EnableConfigurationProperties({MaxodiffProperties.class})
@@ -56,6 +58,14 @@ public class MaxodiffAutoConfiguration {
     @Bean
     public MdContext mdContext(Path maxodiffDataDirectory) throws Exception {
         return MdContextBuilder.buildContext(maxodiffDataDirectory, 100, 20, true);
+    }
+
+    /** Scores the tests by their mean rank change; created once and shared by all requests. */
+    @Bean
+    public TestProposer testProposer(MdContext mdContext, Path maxodiffDataDirectory) throws IOException {
+        return new TestProposer(mdContext, new PhenomizerDDxEngine(mdContext),
+                maxodiffDataDirectory.resolve("maxo.json"), 20,
+                TestProposer.DRAWS, TestProposer.Q, TestProposer.PRIOR, TestProposer.HIDE_THRESHOLD);
     }
 
     @Bean
@@ -130,9 +140,6 @@ public class MaxodiffAutoConfiguration {
         return new ProtobufHttpMessageConverter();
     }
 
-    @Bean
-    public ExecutorService sharedExecutorService(@Value("${server.nThreads}") int nThreads) {
-        return Executors.newFixedThreadPool(nThreads);
-    }
+
 
 }

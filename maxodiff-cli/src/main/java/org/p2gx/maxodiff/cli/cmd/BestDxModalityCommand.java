@@ -5,9 +5,12 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.monarchinitiative.phenol.base.PhenolException;
 import org.monarchinitiative.phenol.ontology.data.TermId;
+import org.p2gx.maxodiff.cli.util.ConsoleProgressBar;
 import org.p2gx.maxodiff.core.MaxodiffAnalysisRunner;
 import org.p2gx.maxodiff.core.analysis.HpoFrequency;
 import org.p2gx.maxodiff.core.analysis.RankedMaxoResultSingleDisease;
@@ -29,11 +32,11 @@ import picocli.CommandLine;
         mixinStandardHelpOptions = true,
         description = "find best diagnostic modality")
 public class BestDxModalityCommand extends BaseCommand {
-     private static final Logger LOGGER = LoggerFactory.getLogger(DDxCommand.class);
+     private static final Logger LOGGER = LoggerFactory.getLogger(BestDxModalityCommand.class);
 
 
-     private int nRepetitions = 80;
-     private int nDiseases = 20;
+     private final int nRepetitions = 80;
+     private final int nDiseases = 20;
 
     @CommandLine.Option(
         names = {"-p", "--phenopacket"},
@@ -43,7 +46,7 @@ public class BestDxModalityCommand extends BaseCommand {
 
     @CommandLine.Option(names = {"-t", "--nThreads"},
         description = "Number of threads to use for analysis.")
-    protected int nThreads = Runtime.getRuntime().availableProcessors() - 1;
+    protected int nThreads = defaultThreads();
 
     @CommandLine.Option(names = {"--targetDisease"},required=true,
         description="OMIM Identifier of the target disease"
@@ -60,6 +63,9 @@ public class BestDxModalityCommand extends BaseCommand {
 
     @Override
     protected Integer execute() throws Exception {
+        if (!isValidThreadCount(nThreads)) {
+            return 1;
+        }
         if (!Files.exists(phenopacketPath)) {
             System.err.println("Could not find phenopacket file: " + phenopacketPath);
             return 1;
@@ -86,12 +92,6 @@ public class BestDxModalityCommand extends BaseCommand {
         DiffDiagRefiner maxoDiffRefiner = context.createRefiner();
         DDxEngine engine = new PhenomizerDDxEngine(context);
         PhenopacketData phenopacketData = PhenopacketData.readPhenopacketData(phenopacketPath);
-        MaxodiffAnalysisRunner runner = new MaxodiffAnalysisRunner(
-                context,
-                nThreads,
-                engine,
-                maxoDiffRefiner,
-                allHpoFrequencies);
         TermId targetTermId = TermId.of(targetDiseaseId);
         String prefix = targetTermId.getPrefix();
         if (!(prefix.equals("OMIM")
@@ -100,9 +100,12 @@ public class BestDxModalityCommand extends BaseCommand {
             throw new PhenolException("TermId Prefix " + prefix + " is not valid.");
         }
 
-        List<RankedMaxoResultSingleDisease> resultsList = runner.analyzeSampleSingleDisease(phenopacketData,
-                                                                                            targetTermId);
-       
+        List<RankedMaxoResultSingleDisease> resultsList;
+        try (ExecutorService executor = Executors.newFixedThreadPool(nThreads)) {
+            MaxodiffAnalysisRunner runner = new MaxodiffAnalysisRunner(
+                    context, executor, engine, maxoDiffRefiner, allHpoFrequencies, new ConsoleProgressBar());
+            resultsList = runner.analyzeSampleSingleDisease(phenopacketData, targetTermId);
+        }
         if(this.outputJson) {
             String jsonFilename = String.join("_", phenopacketData.sampleId(), "maxodiff_modalities.json");
             Path jsonPath = Path.of(String.join(File.separator, outputDir.toString(), jsonFilename));

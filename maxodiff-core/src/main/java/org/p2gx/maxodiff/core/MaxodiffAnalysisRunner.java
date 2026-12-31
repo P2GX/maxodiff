@@ -10,49 +10,53 @@ import org.p2gx.maxodiff.core.analysis.refinement.DiffDiagRefiner;
 import org.p2gx.maxodiff.core.model.DifferentialDiagnosis;
 import org.p2gx.maxodiff.core.model.PhenopacketData;
 import org.p2gx.maxodiff.core.model.RankMaxo;
+import org.p2gx.maxodiff.core.service.ProgressListener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class MaxodiffAnalysisRunner {
     private final static Logger LOGGER = LoggerFactory.getLogger(MaxodiffAnalysisRunner.class);
     private final MdContext mdContext;
-    private final int nThreads;
     private final DDxEngine engine;
     private final DiffDiagRefiner maxoDiffRefiner;
     private final List<HpoFrequency> hpoFrequencies;
-    private final ExecutorService sharedExecutor;
+    private final ExecutorService exectutor;
+    private final ProgressListener progressListener;
 
     public MaxodiffAnalysisRunner(
             MdContext mdContext,
-            int nThreads,
+            ExecutorService executor,
             DDxEngine engine,
             DiffDiagRefiner maxoDiffRefiner,
             List<HpoFrequency> hpoFrequencies
     ) {
+        this(mdContext, executor, engine, maxoDiffRefiner, hpoFrequencies, ProgressListener.NONE);
+    }
+
+    public MaxodiffAnalysisRunner(
+            MdContext mdContext,
+            ExecutorService executor,
+            DDxEngine engine,
+            DiffDiagRefiner maxoDiffRefiner,
+            List<HpoFrequency> hpoFrequencies,
+            ProgressListener progressListener
+    ) {
         this.mdContext = mdContext;
-        this.nThreads = nThreads;
         this.engine = engine;
         this.maxoDiffRefiner = maxoDiffRefiner;
         this.hpoFrequencies = hpoFrequencies;
-        this.sharedExecutor = new ThreadPoolExecutor(
-                nThreads,                      // Core pool size: minimum active threads
-                10,                      // Maximum pool size: capped maximum threads
-                0L, TimeUnit.MILLISECONDS, // Keep-alive time for idle threads
-                new LinkedBlockingQueue<>(500), // Cap the waiting queue capacity at 500 tasks
-                new ThreadPoolExecutor.CallerRunsPolicy() // Handles overloads without crashing
-        );
+        this.exectutor = executor;
+        this.progressListener = progressListener;
     }
 
 
+
     public List<RankedMaxoResult> analyzeSample(PhenopacketData ppktData) throws Exception {
-        LOGGER.info("Analyzing " + ppktData.sampleId());
+        LOGGER.info("Analyzing {}", ppktData.sampleId());
         List<TermId> ppktMaxoIds = ppktData.maxoProcedureIds();
         List<DifferentialDiagnosis> differentialDiagnoses = engine.run(ppktData);
         // Get List of Refinement results: maxo term scores and frequencies
@@ -60,7 +64,7 @@ public class MaxodiffAnalysisRunner {
         List<DifferentialDiagnosis> orderedDiagnoses = maxoDiffRefiner.getOrderedDiagnoses(differentialDiagnoses);
         List<HpoDisease> diseases = maxoDiffRefiner.getDiseases(orderedDiagnoses);
         List<HpoFrequency> hpoFrequenciesNDiseases = maxoDiffRefiner.getHpoFrequenciesNDiseases(diseases, hpoFrequencies);
-        return getRefinementResults(differentialDiagnoses, orderedDiagnoses, hpoFrequenciesNDiseases, ppktData, ppktMaxoIds);
+        return getRefinementResults(differentialDiagnoses, orderedDiagnoses, hpoFrequenciesNDiseases, ppktData, ppktMaxoIds, progressListener);
     }
 
     public List<RankedMaxoResultSingleDisease> analyzeSampleSingleDisease(PhenopacketData ppktData, TermId targetDiseaseId) throws Exception {
@@ -71,7 +75,7 @@ public class MaxodiffAnalysisRunner {
         List<DifferentialDiagnosis> orderedDiagnoses = maxoDiffRefiner.getOrderedDiagnoses(differentialDiagnoses);
         List<HpoDisease> diseases = maxoDiffRefiner.getDiseases(orderedDiagnoses);
         List<HpoFrequency> hpoFrequenciesNDiseases = maxoDiffRefiner.getHpoFrequenciesNDiseases(diseases, hpoFrequencies);
-        return getRefinementResultsSingleDisease(differentialDiagnoses, orderedDiagnoses, hpoFrequenciesNDiseases, ppktData, targetDiseaseId);
+        return getRefinementResultsSingleDisease(differentialDiagnoses, orderedDiagnoses, hpoFrequenciesNDiseases, ppktData, targetDiseaseId, progressListener);
     }
 
     public MaxoDiffAnalysisResultRow batchAnalysis(PhenopacketData ppktData) throws Exception {
@@ -104,7 +108,8 @@ public class MaxodiffAnalysisRunner {
             List<DifferentialDiagnosis> orderedDiagnoses,
             List<HpoFrequency> hpoFrequenciesNDiseases,
             PhenopacketData sample,
-            List<TermId> ppktMaxoIds) throws Exception {
+            List<TermId> ppktMaxoIds,
+            ProgressListener progressListener) throws Exception {
         List<DifferentialDiagnosis> allOrderedDiagnoses = differentialDiagnoses.stream()
                 .sorted(Comparator.comparingDouble(DifferentialDiagnosis::score).reversed())
                 .toList();
@@ -116,13 +121,12 @@ public class MaxodiffAnalysisRunner {
         Map<TermId, Set<TermId>> maxoToHpoTermIdMap = MaxoHpoTermIdMaps.getMaxoToHpoTermIdMap(this.mdContext.resources().maxoAnnotsMap());//maxoDiffRefiner.getMaxoToHpoTermIdMap(hpoFrequenciesNDiseases);
         LOGGER.debug("Making RankMaxo object");
         RankMaxo rankMaxo = maxoDiffRefiner.getRankMaxo(allOrderedDiagnoses, initialNDiagnoses, engine,
-                maxoToHpoTermIdMap, hpoFrequenciesNDiseases);
+                maxoToHpoTermIdMap, hpoFrequenciesNDiseases, progressListener);
 
         return maxoDiffRefiner.run(sample,
                 initialNDiagnosesIds,
                 rankMaxo,
-                nThreads,
-                sharedExecutor);
+                exectutor);
     }
 
     private List<RankedMaxoResultSingleDisease> getRefinementResultsSingleDisease(
@@ -130,7 +134,8 @@ public class MaxodiffAnalysisRunner {
             List<DifferentialDiagnosis> orderedDiagnoses,
             List<HpoFrequency> hpoFrequenciesNDiseases,
             PhenopacketData sample,
-            TermId targetDiseaseId) throws Exception {
+            TermId targetDiseaseId,
+            ProgressListener progressListener) throws Exception {
         List<DifferentialDiagnosis> allOrderedDiagnoses = differentialDiagnoses.stream()
                 .sorted(Comparator.comparingDouble(DifferentialDiagnosis::score).reversed())
                 .toList();
@@ -140,14 +145,15 @@ public class MaxodiffAnalysisRunner {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         Map<TermId, Set<TermId>> maxoToHpoTermIdMap = MaxoHpoTermIdMaps.getMaxoToHpoTermIdMap(this.mdContext.resources().maxoAnnotsMap());//maxoDiffRefiner.getMaxoToHpoTermIdMap(hpoFrequenciesNDiseases);
         RankMaxo rankMaxo = maxoDiffRefiner.getRankMaxo(allOrderedDiagnoses, initialNDiagnoses, engine,
-                maxoToHpoTermIdMap, hpoFrequenciesNDiseases);
+                maxoToHpoTermIdMap, hpoFrequenciesNDiseases, progressListener);
 
         return maxoDiffRefiner.runSingleDisease(sample,
                 targetDiseaseId,
                 initialNDiagnosesIds,
                 rankMaxo,
-                sharedExecutor);
+                exectutor);
     }
+
 
 
 }
